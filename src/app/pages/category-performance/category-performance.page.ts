@@ -19,6 +19,10 @@ export class CategoryPerformancePage implements OnInit {
 
   readonly isRecordStatCategory = isRecordStatCategoryUtil;
 
+  isMemoryRecallCategory(category: { name: string }): boolean {
+    return category.name === 'Quick recall' || category.name === 'Personal recall';
+  }
+
   constructor(
     private firebaseService: FirebaseService,
     private location: Location

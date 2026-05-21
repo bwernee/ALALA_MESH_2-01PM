@@ -43,6 +43,9 @@ export class MediaService {
       if (!url) throw new Error('No photo captured');
       return url;
     } catch (error) {
+      if (this.isPickerCancelled(error)) {
+        throw new Error('CANCELLED');
+      }
       console.error('Camera photo failed:', error);
       const base =
         Capacitor.isNativePlatform()
@@ -58,7 +61,7 @@ export class MediaService {
   async chooseFromGallery(): Promise<string> {
     if (!Capacitor.isNativePlatform()) {
       const web = await this.pickImageViaHiddenInput();
-      if (!web) throw new Error('No image selected');
+      if (!web) throw new Error('CANCELLED');
       return web;
     }
     try {
@@ -70,13 +73,19 @@ export class MediaService {
         correctOrientation: true
       });
       const url = (image.dataUrl || '').trim();
-      if (!url) throw new Error('No image selected');
+      if (!url) throw new Error('CANCELLED');
       return url;
     } catch (error) {
+      if (this.isPickerCancelled(error)) {
+        throw new Error('CANCELLED');
+      }
       console.warn('Photo library picker failed, trying files…', error);
       try {
         return await this.pickImageWithNativeFilePicker();
       } catch (fallbackErr) {
+        if (this.isPickerCancelled(fallbackErr)) {
+          throw new Error('CANCELLED');
+        }
         console.error('Gallery selection failed:', fallbackErr);
         throw new Error('Could not select an image. Try Upload photo.');
       }
@@ -87,7 +96,7 @@ export class MediaService {
     const result = await FilePicker.pickFiles({
       types: ['image/*']
     });
-    if (!result.files?.length) throw new Error('No image selected');
+    if (!result.files?.length) throw new Error('CANCELLED');
     const f = result.files[0];
 
     if ((f as { blob?: Blob }).blob) {
@@ -778,12 +787,13 @@ export class MediaService {
   }
 
   isUserCancelledMediaError(error: unknown): boolean {
+    if (error == null) return true;
     const msg =
       typeof error === 'string'
         ? error.toLowerCase()
         : typeof (error as Error)?.message === 'string'
           ? (error as Error).message.toLowerCase()
           : '';
-    return msg === 'cancelled' || msg.includes('cancel');
+    return msg === 'cancelled' || msg.includes('cancel') || msg.includes('dismiss');
   }
 }

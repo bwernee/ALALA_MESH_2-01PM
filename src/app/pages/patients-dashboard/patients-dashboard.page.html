@@ -34,7 +34,7 @@
         <button
           type="button"
           class="patients-dashboard-notify-btn"
-          (click)="openNotificationCenter()"
+          (click)="$event.stopPropagation(); openNotificationCenter()"
           aria-label="Notifications and requests"
         >
           <ion-icon name="notifications-outline" aria-hidden="true"></ion-icon>
@@ -87,7 +87,7 @@
         aria-label="Request access"
       >
         <ion-spinner *ngIf="isSubmittingJoinCode" name="crescent"></ion-spinner>
-        <span *ngIf="!isSubmittingJoinCode">Request access</span>
+        <span>{{ isSubmittingJoinCode ? 'Requesting…' : 'Request access' }}</span>
       </button>
     </div>
 
@@ -169,6 +169,7 @@
                   type="button"
                   class="alala-kebab-menu__item"
                   *ngIf="isPrimaryCaregiver && viewerOwnsPatientRow(patient)"
+                  [disabled]="dashboardActionBusy"
                   (click)="onPatientRowMenuAction(patient, 'invite', $event)">
                   Invite trusted family
                 </button>
@@ -248,18 +249,19 @@
     </button>
   </div>
 
-  <div *ngIf="showAddForm" class="modal-overlay" (click)="cancelAddPatient()">
-    <div class="modal-content modal-content--patient-details-fit" (click)="$event.stopPropagation()">
+  <div *ngIf="showAddForm" class="modal-overlay patients-add-patient-overlay" (click)="cancelAddPatient()">
+    <div class="modal-content modal-content--patient-details-fit patients-add-patient-modal" (click)="$event.stopPropagation()">
       <button class="modal-close" type="button" aria-label="Close" (click)="cancelAddPatient()">
         <ion-icon name="close-outline"></ion-icon>
       </button>
-      
-      <div class="modal-header">
+
+      <div class="patients-add-patient-modal__header modal-header">
         <h1>Patient Details</h1>
         <p>Please provide information about the patient</p>
       </div>
 
-      <div class="modal-body">
+      <div class="patients-add-patient-modal__scroll">
+      <div class="modal-body patients-add-patient-modal__body">
         <div class="form-group">
           <label for="newPatientNickname">DISPLAY NAME</label>
           <div class="input-wrapper">
@@ -374,9 +376,11 @@
           </div>
         </div>
       </div>
+      </div>
 
-      <div class="modal-buttons alala-modal-actions">
+      <div class="patients-add-patient-modal__footer modal-buttons alala-modal-actions">
         <button
+          type="button"
           class="back-button"
           (click)="cancelAddPatient()"
           [disabled]="isSavingPatient"
@@ -384,12 +388,13 @@
           BACK
         </button>
         <button
-          class="save-button"
+          type="button"
+          class="save-button alala-inline-busy"
           (click)="saveNewPatient()"
           [disabled]="isSavingPatient"
         >
           <ion-spinner *ngIf="isSavingPatient" name="crescent"></ion-spinner>
-          <span *ngIf="!isSavingPatient">SAVE & CONTINUE</span>
+          <span>{{ isSavingPatient ? 'Saving…' : 'SAVE & CONTINUE' }}</span>
         </button>
       </div>
     </div>
@@ -433,9 +438,8 @@
                 <ion-icon name="ellipsis-vertical"></ion-icon>
               </button>
               <div class="alala-kebab-menu__panel" *ngIf="showNotificationHeaderMenu" (click)="$event.stopPropagation()">
-                <button type="button" class="alala-kebab-menu__item" (click)="onNotificationHeaderSelect()">Select</button>
-                <button type="button" class="alala-kebab-menu__item alala-kebab-menu__item--danger" (click)="onNotificationHeaderDeleteAll()">
-                  Delete All
+                <button type="button" class="alala-kebab-menu__item alala-kebab-menu__item--danger" (click)="onNotificationHeaderClearAll()">
+                  Clear All
                 </button>
               </div>
             </div>
@@ -864,4 +868,5 @@
       </ion-content>
     </ng-template>
   </ion-modal>
+
 </ion-content>

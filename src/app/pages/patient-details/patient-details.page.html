@@ -32,7 +32,6 @@
             [(ngModel)]="patientNickname"
             placeholder="Name shown on My Patients"
             type="text"
-            clearInput
             autocomplete="off"
             autocorrect="off"></ion-input>
         </ion-item>
@@ -47,7 +46,6 @@
             [(ngModel)]="patientFirstName"
             placeholder="Enter patient's first name"
             type="text"
-            clearInput
             autocomplete="off"
             autocorrect="off"></ion-input>
         </ion-item>
@@ -62,7 +60,6 @@
             [(ngModel)]="patientLastName"
             placeholder="Enter patient's last name"
             type="text"
-            clearInput
             autocomplete="off"
             autocorrect="off"></ion-input>
         </ion-item>
@@ -146,11 +143,12 @@
     <div class="button-section">
       <ion-button
         expand="block"
-        class="save-button"
+        class="save-button alala-inline-busy"
         (click)="savePatientDetails()"
         [disabled]="isLoading">
         <ion-spinner *ngIf="isLoading" name="crescent"></ion-spinner>
         <span *ngIf="!isLoading">SAVE & CONTINUE</span>
+        <span *ngIf="isLoading">Saving…</span>
       </ion-button>
 
       <ion-button

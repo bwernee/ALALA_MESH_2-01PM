@@ -115,6 +115,28 @@ body.video-reels-open ion-content {
   }
 }
 
+.viewer-reels-delete-btn {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+
+  ion-icon {
+    font-size: 20px;
+  }
+}
+
 .viewer-reels-back-btn,
 .viewer-reels-menu-btn {
   width: 42px;

@@ -156,18 +156,47 @@
         </div>
 
         <div class="form-actions-row">
-          <ion-button size="small" class="form-action-btn primary" (click)="saveEdits()" [disabled]="isSaving">
-            <ion-spinner *ngIf="isSaving" name="crescent"></ion-spinner>
-            <span *ngIf="!isSaving">Save</span>
-          </ion-button>
           <ion-button size="small" class="form-action-btn" fill="outline" (click)="cancelInlineEdit()" [disabled]="isSaving">
             Cancel
+          </ion-button>
+          <ion-button size="small" class="form-action-btn primary alala-inline-busy" (click)="saveEdits()" [disabled]="isSaving">
+            <ion-spinner *ngIf="isSaving" name="crescent"></ion-spinner>
+            <span>{{ isSaving ? 'Saving…' : 'Save changes' }}</span>
           </ion-button>
         </div>
       </div>
     </div>
 
-    <div class="options-section">
+    <div class="options-section account-profile-options">
+      <div class="option-item" (click)="changePassword()" role="button" tabindex="0">
+        <div class="option-icon clear-data">
+          <ion-icon name="key-outline"></ion-icon>
+        </div>
+        <div class="option-content">
+          <div class="option-title">Change account password</div>
+          <div class="option-subtitle">Update your login password</div>
+        </div>
+        <ion-icon name="chevron-forward-outline" class="option-arrow"></ion-icon>
+      </div>
+      <div
+        class="option-item option-item--delete-account"
+        *ngIf="showDeleteAccount"
+        [class.option-item--busy]="deleteAccountBusy"
+        (click)="deleteAccount()"
+        role="button"
+        tabindex="0">
+        <div class="option-icon delete-account-icon">
+          <ion-icon name="trash-outline"></ion-icon>
+        </div>
+        <div class="option-content">
+          <div class="option-title">Delete account</div>
+          <div class="option-subtitle">Permanently remove your login and data</div>
+        </div>
+        <span class="option-action" *ngIf="deleteAccountBusy">
+          <ion-spinner name="crescent"></ion-spinner>
+        </span>
+        <ion-icon *ngIf="!deleteAccountBusy" name="chevron-forward-outline" class="option-arrow"></ion-icon>
+      </div>
       <div class="option-item option-item--logout" (click)="logout()">
         <div class="option-icon logout-icon">
           <ion-icon name="log-out-outline"></ion-icon>

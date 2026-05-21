@@ -95,12 +95,20 @@ ion-content.patients-dashboard-page {
   justify-content: center;
   z-index: 9999;
   padding: 20px;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  touch-action: manipulation;
 }
 
 .modal-content {
   position: relative;
   width: 100%;
-  max-width: min(var(--app-modal-sheet-max-width, 400px), 100%);
+  max-width: min(var(--app-modal-sheet-max-width, 400px), calc(100vw - 40px));
+  margin-inline: auto;
+  overflow-x: hidden;
+  transform: none;
+  left: auto;
+  right: auto;
   padding: 28px 22px 22px;
   border-radius: var(--app-modal-radius, 24px);
   background: #ffffff;
@@ -144,12 +152,44 @@ ion-content.patients-dashboard-page {
   }
 
   p {
-    margin: 8px 0 0 0;
-    font-size: 14px;
+    margin: 4px 0 0;
+    font-size: 0.8rem;
     font-weight: 500;
-    line-height: 1.55;
+    line-height: 1.35;
     color: #64748b;
   }
+}
+
+.modal-content.alala-confirm-modal.patients-confirm-modal {
+  width: min(100%, 360px);
+  max-height: min(calc(100dvh - 32px), 520px);
+  padding: 20px 18px 16px;
+
+  .modal-header {
+    margin-bottom: 12px;
+
+    h1 {
+      font-size: 1.1rem;
+    }
+  }
+
+  .patients-confirm-modal__body {
+    margin-bottom: 16px;
+  }
+
+  .patients-confirm-modal__danger-btn {
+    --background: var(--ion-color-danger, #eb445a);
+    background: var(--ion-color-danger, #eb445a);
+    color: #fff;
+  }
+}
+
+.patients-notification-modal__body .app-header__body {
+  gap: 2px !important;
+}
+
+.patients-notification-modal__body .app-header__title {
+  margin-bottom: 0 !important;
 }
 
 .modal-body {
@@ -159,61 +199,91 @@ ion-content.patients-dashboard-page {
   margin-bottom: 24px;
 }
 
-/* Add Patient — fit one screen on Android (no inner scroll) */
-.modal-content.modal-content--patient-details-fit {
+/* Add Patient — fixed header/footer; scrollable body (prevents label clipping on Android) */
+.patients-add-patient-overlay {
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom));
+}
+
+.modal-content.patients-add-patient-modal.modal-content--patient-details-fit {
+  width: min(var(--app-modal-sheet-max-width, 400px), calc(100vw - 28px));
   max-height: min(
-    calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px),
+    calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px),
     640px
   );
+  height: auto;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   padding: 18px 16px 14px;
+  box-sizing: border-box;
 
-  .modal-header {
-    margin-bottom: 10px;
+  .patients-add-patient-modal__header {
+    margin-bottom: 12px;
     flex-shrink: 0;
+    padding-right: 28px;
 
     h1 {
       font-size: 1.15rem;
+      line-height: 1.25;
     }
 
     p {
       margin-top: 4px;
-      font-size: 12px;
+      font-size: 0.8rem;
       line-height: 1.35;
     }
   }
 
-  .modal-body {
-    gap: 8px;
-    margin-bottom: 10px;
+  .patients-add-patient-modal__scroll {
     flex: 1 1 auto;
     min-height: 0;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+
+  .patients-add-patient-modal__body {
+    gap: 12px;
+    margin-bottom: 0;
+    overflow: visible;
+    padding: 2px 0 4px;
   }
 
   .form-group {
-    gap: 4px;
+    flex-shrink: 0;
+    gap: 6px;
+    overflow: visible;
 
     label {
-      font-size: 10px;
+      display: block;
+      font-size: 11px;
+      line-height: 1.35;
+      letter-spacing: 0.06em;
+      overflow: visible;
+      white-space: normal;
+      word-break: normal;
+      padding: 0 2px;
     }
   }
 
   .input-wrapper {
-    min-height: 40px;
-    padding: 0 10px;
+    min-height: 44px;
+    padding: 0 12px;
+    flex-shrink: 0;
 
     input {
-      font-size: 14px;
+      font-size: 15px;
     }
   }
 
-  .modal-buttons {
+  .patients-add-patient-modal__footer {
     flex-shrink: 0;
-    margin-top: 0;
+    margin-top: 12px;
     gap: 10px;
+    padding-top: 4px;
   }
 }
 
@@ -240,6 +310,14 @@ ion-content.patients-dashboard-page {
   border-radius: 16px;
   padding: 14px 16px;
   box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+
+  &:focus-within {
+    border-width: 1.5px;
+    box-shadow: 0 0 0 2px rgba(var(--app-primary-rgb), 0.18);
+  }
 
   ion-icon {
     font-size: 20px;
@@ -330,6 +408,18 @@ ion-content.patients-dashboard-page {
   min-height: var(--app-button-min-height, 44px);
   font-family: inherit;
   transition: filter 0.15s ease, transform 0.1s ease;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  ion-spinner {
+    width: 1.15em;
+    height: 1.15em;
+    flex-shrink: 0;
+    margin: 0;
+  }
 
   &:hover {
     filter: brightness(1.03);
@@ -731,6 +821,7 @@ $dash-icon: #5c5c5c;
   min-width: 120px;
   padding: 0 16px;
   display: inline-flex;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
   gap: 8px;
@@ -746,8 +837,9 @@ $dash-icon: #5c5c5c;
   -webkit-tap-highlight-color: transparent;
 
   ion-spinner {
-    width: 20px;
-    height: 20px;
+    width: 1.15em;
+    height: 1.15em;
+    flex-shrink: 0;
     --color: #fff;
   }
 
@@ -1273,10 +1365,15 @@ $dash-icon: #5c5c5c;
   align-items: flex-start;
   justify-content: flex-end;
   padding-top: 4px;
+  position: relative;
+  z-index: 12;
+  pointer-events: auto;
 }
 
 .patients-dashboard-notify-btn {
   position: relative;
+  z-index: 12;
+  pointer-events: auto;
   width: 44px;
   height: 44px;
   min-width: 44px;
@@ -1476,7 +1573,10 @@ $dash-icon: #5c5c5c;
 
 :host ::ng-deep ion-modal.patients-notification-modal,
 :host ::ng-deep ion-modal.patients-notification-modal ion-content,
-:host ::ng-deep ion-modal.patients-notification-modal ion-button {
+:host ::ng-deep ion-modal.patients-notification-modal ion-button,
+:host ::ng-deep ion-modal.patients-notification-modal ion-segment,
+:host ::ng-deep ion-modal.patients-notification-modal ion-segment-button,
+:host ::ng-deep ion-modal.patients-notification-modal ion-label {
   pointer-events: auto;
 }
 

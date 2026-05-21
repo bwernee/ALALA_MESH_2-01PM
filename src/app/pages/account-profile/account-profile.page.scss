@@ -3,7 +3,8 @@
 /* Account Profile uses same UI as Patient Profile, with only minimal overrides. */
 
 .lavender-container.account-profile-wrap {
-  gap: 10px;
+  gap: 8px;
+  padding-bottom: 88px;
 }
 
 .account-header-actions {
@@ -196,11 +197,22 @@
   }
 }
 
-/* Match Settings logout row styling */
-.options-section {
-  padding: 20px;
+/* Match Settings option rows (Clear All Data / Logout) */
+.account-profile-options.options-section {
+  padding: 8px 0 0;
+  margin-top: 0;
 
   .option-item {
+    margin-bottom: 8px;
+
+    .option-icon.clear-data {
+      background: linear-gradient(135deg, var(--app-primary), rgba(var(--app-primary-rgb), 0.88));
+
+      ion-icon {
+        color: white;
+        font-size: 18px;
+      }
+    }
     display: flex;
     align-items: center;
     gap: 16px;
@@ -226,7 +238,8 @@
       align-items: center;
       justify-content: center;
 
-      &.logout-icon {
+      &.logout-icon,
+      &.delete-account-icon {
         background: linear-gradient(135deg, #dc2626, #b91c1c);
 
         ion-icon {
@@ -257,7 +270,8 @@
       font-size: 18px;
     }
 
-    &.option-item--logout {
+    &.option-item--logout,
+    &.option-item--delete-account {
       background: rgba(254, 242, 242, 0.65);
       border: 2px solid rgba(220, 38, 38, 0.28);
 

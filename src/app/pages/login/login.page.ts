@@ -1,7 +1,14 @@
 import { Component } from '@angular/core';
 import { Router } from '@angular/router';
-import { FirebaseService, PATIENT_OWNER_CAREGIVER_LS_KEY } from '../../services/firebase.service';
+import { ModalController, ViewWillEnter } from '@ionic/angular';
+import { FirebaseService } from '../../services/firebase.service';
 import { resolveAuthEmailOrPhone } from '../../utils/auth-email.utils';
+import {
+  clearAccountSessionLocalState,
+  isAppSessionLoggedIn,
+  notifyAccountSessionChanged,
+  notifyAccountSessionCleared,
+} from '../../utils/account-session.util';
 
 @Component({
   selector: 'app-login',
@@ -9,7 +16,7 @@ import { resolveAuthEmailOrPhone } from '../../utils/auth-email.utils';
   styleUrls: ['./login.page.scss'],
   standalone: false
 })
-export class LoginPage {
+export class LoginPage implements ViewWillEnter {
   email: string = '';
   password: string = '';
   /** Toggle visibility when entering password (double-check typing). */
@@ -18,16 +25,33 @@ export class LoginPage {
 
   constructor(
     private router: Router,
-    private firebaseService: FirebaseService
+    private firebaseService: FirebaseService,
+    private modalCtrl: ModalController
   ) {}
 
+  async ionViewWillEnter(): Promise<void> {
+    if (!isAppSessionLoggedIn()) {
+      notifyAccountSessionCleared();
+    }
+    try {
+      const top = await this.modalCtrl.getTop();
+      if (top) await top.dismiss();
+    } catch {
+      /* ignore */
+    }
+  }
+
   async login() {
-    if (!this.email || !this.password) {
+    if (this.isLoading) return;
+
+    const emailRaw = (this.email || '').trim();
+    const passwordRaw = (this.password || '').trim();
+    if (!emailRaw || !passwordRaw) {
       alert('Please enter email or contact number and password');
       return;
     }
 
-    const authEmail = resolveAuthEmailOrPhone(this.email);
+    const authEmail = resolveAuthEmailOrPhone(emailRaw);
     if (!authEmail) {
       alert('Please enter a valid email or contact number');
       return;
@@ -36,18 +60,21 @@ export class LoginPage {
     this.isLoading = true;
 
     try {
-      const user = await this.firebaseService.login(authEmail, this.password);
-      const userData = await this.firebaseService.getUserData(user.uid);
+      await this.firebaseService.waitForAuthInit(12000);
 
-      try {
-        const lastUid = localStorage.getItem('userId');
-        localStorage.removeItem('gameSessions');
-        if (lastUid) localStorage.removeItem(`gameSessions:${lastUid}`);
-        localStorage.removeItem('patientDetails');
-        localStorage.removeItem('selectedPatientId');
-        localStorage.removeItem(PATIENT_OWNER_CAREGIVER_LS_KEY);
-        ['peopleCards','placesCards','objectsCards'].forEach(k => localStorage.removeItem(k));
-      } catch {}
+      if (!isAppSessionLoggedIn()) {
+        clearAccountSessionLocalState();
+        notifyAccountSessionCleared();
+      }
+
+      const user = await this.firebaseService.login(authEmail, passwordRaw);
+      await this.firebaseService.waitForAuthInit(12000);
+
+      if (!user?.uid) {
+        throw new Error('Sign-in did not complete. Please try again.');
+      }
+
+      const userData = await this.firebaseService.getUserData(user.uid);
 
       localStorage.setItem('userLoggedIn', 'true');
       localStorage.setItem('userEmail', authEmail);
@@ -56,7 +83,13 @@ export class LoginPage {
         localStorage.setItem('userData', JSON.stringify(userData));
       }
 
-      try { await this.firebaseService.ensureProgressInitialized(); } catch {}
+      notifyAccountSessionChanged(user.uid);
+
+      try {
+        await this.firebaseService.ensureProgressInitialized();
+      } catch {
+        /* non-fatal */
+      }
 
       const userProfile = await this.firebaseService.getUserProfile(user.uid);
       if (
@@ -65,30 +98,48 @@ export class LoginPage {
         !userProfile?.role ||
         userProfile?.role === 'standard'
       ) {
-        this.router.navigate(['/patients-dashboard']);
+        await this.router.navigate(['/patients-dashboard'], { replaceUrl: true });
       } else {
-        this.router.navigate(['/home']);
+        await this.router.navigate(['/home'], { replaceUrl: true });
       }
-    } catch (error: any) {
-      alert('Wrong email, contact number, or password. Please try again.');
+    } catch (error: unknown) {
+      const code = String((error as { code?: string })?.code || '');
+      if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/user-not-found' ||
+        code === 'auth/invalid-email'
+      ) {
+        alert('Wrong email, contact number, or password. Please try again.');
+      } else if (code === 'auth/too-many-requests') {
+        alert('Too many attempts. Please wait a moment and try again.');
+      } else if (code === 'auth/network-request-failed') {
+        alert('Network error. Check your connection and try again.');
+      } else {
+        const msg = error instanceof Error ? error.message : 'Login failed. Please try again.';
+        alert(msg);
+      }
     } finally {
       this.isLoading = false;
     }
   }
 
   async onForgotPassword() {
-    const email = resolveAuthEmailOrPhone(this.email || '');
-    if (!email) { alert('Enter your email or contact number first.'); return; }
+    const email = resolveAuthEmailOrPhone((this.email || '').trim());
+    if (!email) {
+      alert('Enter your email or contact number first.');
+      return;
+    }
     try {
       await this.firebaseService.sendPasswordReset(email);
       alert('Password reset email sent. Check your inbox.');
-    } catch (e: any) {
-      alert(e?.message || 'Could not send reset email.');
+    } catch (e: unknown) {
+      alert(e instanceof Error ? e.message : 'Could not send reset email.');
     }
   }
 
   goToLanding() {
-    this.router.navigate(['/']);
+    void this.router.navigate(['/']);
   }
 
   goToSignup() {

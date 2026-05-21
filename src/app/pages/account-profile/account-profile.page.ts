@@ -1,11 +1,11 @@
 import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { Location } from '@angular/common';
 import { Router } from '@angular/router';
-import { LoadingController, PopoverController, ViewWillEnter } from '@ionic/angular';
-import { FirebaseService } from '../../services/firebase.service';
+import { LoadingController, ModalController, PopoverController, ViewWillEnter } from '@ionic/angular';
+import { PasswordEntryModalComponent } from '../../shared/password-entry-modal/password-entry-modal.component';
+import { FirebaseService, SignedInCredentialUpdateResult } from '../../services/firebase.service';
 import { MediaService } from '../../services/media.service';
 import { AppToastService } from '../../services/app-toast.service';
-import { AccountProfileMenuPopoverComponent } from './account-profile-menu-popover.component';
 import { ConfirmService } from '../../services/confirm.service';
 import { PatientDashboardMenuPopoverComponent } from '../patients-dashboard/patient-dashboard-menu-popover.component';
 import {
@@ -43,6 +43,8 @@ export class AccountProfilePage implements OnInit, ViewWillEnter {
   role: AccountRole = undefined;
   phone = '';
   accountCreated: Date | null = null;
+  /** Firebase Auth sign-in email (login credential). */
+  private loginEmail = '';
 
   isEditing = false;
   editFirstName = '';
@@ -52,6 +54,8 @@ export class AccountProfilePage implements OnInit, ViewWillEnter {
   editPhotoUrl = '';
   isSaving = false;
   showEditPhotoMenu = false;
+  deleteAccountBusy = false;
+  private lastCredentialUpdate: SignedInCredentialUpdateResult | null = null;
 
   pendingAccountPhotoPrepared: string | null = null;
   isAccountPhotoPreviewOpen = false;
@@ -67,6 +71,7 @@ export class AccountProfilePage implements OnInit, ViewWillEnter {
     private loadingCtrl: LoadingController,
     private appToast: AppToastService,
     private confirmService: ConfirmService,
+    private modalCtrl: ModalController,
     private cdr: ChangeDetectorRef
   ) {}
 
@@ -98,28 +103,86 @@ export class AccountProfilePage implements OnInit, ViewWillEnter {
     return 'Your details';
   }
 
+  /** Caregiver and trusted family may delete their own login account (not patient role). */
+  get showDeleteAccount(): boolean {
+    return this.role === 'caregiver' || this.role === 'standard' || this.role === 'family_member';
+  }
+
   goBack(): void {
     this.location.back();
   }
 
+  async changePassword(): Promise<void> {
+    const user = this.firebaseService.getCurrentUser();
+    if (!user?.email) {
+      await this.confirmService.notify(
+        'Password change is only available for accounts that signed in with email and password.',
+        'Not available'
+      );
+      return;
+    }
+
+    const modal = await this.modalCtrl.create({
+      component: PasswordEntryModalComponent,
+      cssClass: 'app-confirm-modal',
+      componentProps: {
+        title: 'Change login password',
+        message: 'Updates your Firebase sign-in password.',
+        primaryButtonText: 'Update',
+        fields: [
+          { key: 'cur', label: 'Current password', placeholder: 'Current password', autocomplete: 'current-password' },
+          {
+            key: 'nw',
+            label: 'New password',
+            placeholder: 'New password (min. 6 characters)',
+            autocomplete: 'new-password',
+          },
+          { key: 'cf', label: 'Confirm new password', placeholder: 'Confirm new password', autocomplete: 'new-password' },
+        ],
+      },
+    });
+    await modal.present();
+    const { data } = await modal.onDidDismiss<{ confirmed?: boolean; values?: Record<string, string> }>();
+    if (!data?.confirmed || !data.values) return;
+
+    const current = String(data.values['cur'] ?? '').trim();
+    const next = String(data.values['nw'] ?? '').trim();
+    const confirm = String(data.values['cf'] ?? '').trim();
+    if (!current || !next || !confirm) {
+      await this.confirmService.notify('Fill in all fields.', 'Missing info');
+      return;
+    }
+    if (next.length < 6) {
+      await this.confirmService.notify('New password must be at least 6 characters.', 'Too short');
+      return;
+    }
+    if (next !== confirm) {
+      await this.confirmService.notify('New passwords do not match.', 'Mismatch');
+      return;
+    }
+    try {
+      await this.firebaseService.changeSignedInUserPassword(current, next);
+      await this.confirmService.notify('Your login password was updated.', 'Success');
+    } catch (e: any) {
+      const code = String(e?.code || '');
+      if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+        await this.confirmService.notify('Current password is incorrect.', 'Could not update');
+      } else if (code === 'auth/weak-password') {
+        await this.confirmService.notify('Choose a stronger password.', 'Weak password');
+      } else {
+        await this.confirmService.notify(e?.message || 'Could not update password.', 'Error');
+      }
+    }
+  }
+
   async logout() {
-    const ok = await this.confirmService.confirm({
-      title: 'Log out?',
-      message: 'You will need to sign in again to use the app.',
+    const ok = await this.confirmService.confirmAreYouSure({
+      message: 'Do you want to sign out of the app?',
       confirmText: 'Log out',
       cancelText: 'Cancel',
-      tone: 'danger'
+      tone: 'danger',
     });
     if (!ok) return;
-
-    const ok2 = await this.confirmService.confirm({
-      title: 'Are you sure?',
-      message: 'This will sign you out of the app.',
-      confirmText: 'Log out',
-      cancelText: 'Back',
-      tone: 'danger'
-    });
-    if (!ok2) return;
 
     try {
       await this.firebaseService.logout();
@@ -127,28 +190,46 @@ export class AccountProfilePage implements OnInit, ViewWillEnter {
       console.warn('Logout error (continuing redirect):', e);
     }
 
-    try {
-      localStorage.removeItem('userLoggedIn');
-      localStorage.removeItem('userEmail');
-      localStorage.removeItem('userId');
-      localStorage.removeItem('userData');
-      localStorage.removeItem('selectedPatientId');
-    } catch {}
+    this.router.navigate(['/'], { replaceUrl: true });
+  }
 
-    this.router.navigate(['/']);
+  async deleteAccount(): Promise<void> {
+    if (this.deleteAccountBusy || !this.showDeleteAccount) return;
+
+    const ok = await this.confirmService.confirmAreYouSure({
+      message: 'Do you want to delete your account? This permanently removes your profile and cannot be undone.',
+      confirmText: 'Delete account',
+      cancelText: 'Cancel',
+      tone: 'danger',
+      confirmBusyText: 'Deleting…',
+      run: async () => {
+        await this.firebaseService.deleteSignedInUserAccount();
+      },
+    });
+
+    if (!ok) return;
+
+    await this.confirmService.success('Your account was deleted successfully.');
+    this.router.navigate(['/'], { replaceUrl: true });
   }
 
   async openMenu(ev: Event): Promise<void> {
-    const popover = await this.popoverCtrl.create({
-      component: AccountProfileMenuPopoverComponent,
+    ev.stopPropagation();
+    const pop = await this.popoverCtrl.create({
+      component: PatientDashboardMenuPopoverComponent,
+      componentProps: { variant: 'account' },
       event: ev,
+      showBackdrop: true,
       translucent: true,
-      cssClass: 'app-popover-sheet',
-      componentProps: {
-        onEdit: () => this.startInlineEdit()
-      }
+      dismissOnSelect: true,
+      arrow: true,
+      cssClass: 'patient-dashboard-menu-popover',
     });
-    await popover.present();
+    await pop.present();
+    const { data } = await pop.onDidDismiss<string>();
+    if (data === 'edit') {
+      this.startInlineEdit();
+    }
   }
 
   startInlineEdit(): void {
@@ -238,8 +319,6 @@ export class AccountProfilePage implements OnInit, ViewWillEnter {
     this.photoCacheBust = Date.now();
     this.cdr.detectChanges();
 
-    const loading = await this.loadingCtrl.create({ message: 'Saving photo…', backdropDismiss: false });
-    await loading.present();
     try {
       await this.firebaseService.waitForAuthInit(12000);
       const url = await this.firebaseService.updateAccountProfilePhoto(localPreview);
@@ -257,8 +336,8 @@ export class AccountProfilePage implements OnInit, ViewWillEnter {
       const msg = this.userFacingProfilePhotoError(e instanceof Error ? e.message : 'Could not save photo.');
       await this.confirmService.notify(msg, "Couldn't save");
     } finally {
-      await loading.dismiss();
       this.accountPhotoBusy = false;
+      this.cdr.markForCheck();
     }
   }
 
@@ -333,66 +412,173 @@ export class AccountProfilePage implements OnInit, ViewWillEnter {
     }
   }
 
+  private credentialsChanged(email: string, phone: string): boolean {
+    const nextEmail = (email || '').trim().toLowerCase();
+    const nextPhoneDigits = (phone || '').replace(/\D/g, '');
+    const savedEmail = (this.email || '').trim().toLowerCase();
+    const savedPhoneDigits = (this.phone || '').replace(/\D/g, '');
+    if (nextEmail !== savedEmail) return true;
+    if (nextPhoneDigits !== savedPhoneDigits) return true;
+    return false;
+  }
+
   async saveEdits(): Promise<void> {
     const firstName = (this.editFirstName || '').trim();
     const lastName = (this.editLastName || '').trim();
     const name = [firstName, lastName].filter(Boolean).join(' ').trim();
     if (!name) {
-      await this.appToast.show('Please enter your name.', { color: 'danger' });
+      await this.confirmService.error('Please enter your name.');
       return;
     }
 
-    const ok = await this.confirmService.confirm({
-      title: 'Save changes?',
-      message: 'Save updates to your profile?',
-      confirmText: 'Save',
-      cancelText: 'Cancel'
-    });
-    if (!ok) return;
+    const email = (this.editEmail || '').trim();
+    const phone = (this.editPhone || '').trim();
+    const needsPassword = this.credentialsChanged(email, phone);
 
     this.isSaving = true;
-    const loading = await this.loadingCtrl.create({ message: 'Saving...' });
-    await loading.present();
+    this.cdr.markForCheck();
 
     try {
-      const email = (this.editEmail || '').trim();
-      const phone = (this.editPhone || '').trim();
-      const rawPhoto = (this.editPhotoUrl || '').trim();
-      let photoOut: string | undefined;
-      if (rawPhoto.startsWith('data:image/')) {
-        photoOut = await this.firebaseService.updateAccountProfilePhoto(rawPhoto);
-      } else if (rawPhoto) {
-        photoOut = rawPhoto;
+      this.lastCredentialUpdate = null;
+      if (needsPassword) {
+        const saved = await this.promptPasswordAndSaveProfile(name, email, phone);
+        if (!saved) return;
+      } else {
+        await this.persistProfileFields(name, email, phone);
       }
 
-      await this.firebaseService.updateUserProfile({
-        name,
-        ...(photoOut !== undefined ? { photo: photoOut } : {}),
-        email: email || null,
-        caregiverInfo: {
-          name,
-          contactEmail: email,
-          contactPhone: phone,
-        },
-      });
-
-      await this.appToast.show('Profile updated successfully!', { color: 'success' });
+      await this.showProfileSaveSuccessMessage();
       this.isEditing = false;
       this.showEditPhotoMenu = false;
       await this.loadProfile();
       await this.syncSavedProfileToLocalCache();
-    } catch (e: any) {
-      await this.appToast.show(e?.message || 'Failed to save profile.', { color: 'danger' });
+      try {
+        window.dispatchEvent(new CustomEvent('user-profile-updated'));
+      } catch {
+        /* ignore */
+      }
+    } catch (e: unknown) {
+      await this.confirmService.error(this.firebaseService.userFacingError(e), {
+        title: 'Could not save',
+      });
     } finally {
       this.isSaving = false;
-      await loading.dismiss();
+      this.cdr.markForCheck();
     }
+  }
+
+  private async promptPasswordAndSaveProfile(
+    name: string,
+    email: string,
+    phone: string
+  ): Promise<boolean> {
+    const modal = await this.modalCtrl.create({
+      component: PasswordEntryModalComponent,
+      cssClass: 'app-confirm-modal',
+      backdropDismiss: true,
+      componentProps: {
+        title: 'Are you sure?',
+        message: 'Enter your current password to update your email or phone.',
+        primaryButtonText: 'Save changes',
+        confirmBusyText: 'Saving…',
+        fields: [
+          {
+            key: 'cur',
+            label: 'Current password',
+            placeholder: 'Current password',
+            autocomplete: 'current-password',
+          },
+        ],
+        asyncRun: async (values: Record<string, string>) => {
+          const currentPwd = String(values['cur'] ?? '').trim();
+          if (!currentPwd) throw new Error('Enter your current password.');
+          await this.persistProfileFields(name, email, phone, currentPwd);
+        },
+      },
+    });
+
+    await modal.present();
+    const result = await modal.onWillDismiss<
+      { confirmed?: boolean; error?: string } | { error?: string }
+    >();
+    if (result.role === 'error') {
+      const payload = result.data as { error?: string } | undefined;
+      const raw = payload?.error || '';
+      await this.confirmService.error(
+        this.firebaseService.userFacingError(
+          raw ? new Error(raw) : new Error('Could not save changes.')
+        ),
+        { title: 'Could not save' }
+      );
+      return false;
+    }
+    return result.role === 'confirm' && !!(result.data as { confirmed?: boolean })?.confirmed;
+  }
+
+  private async persistProfileFields(
+    name: string,
+    email: string,
+    phone: string,
+    currentPassword?: string
+  ): Promise<void> {
+    const rawPhoto = (this.editPhotoUrl || '').trim();
+    let photoOut: string | undefined;
+    if (rawPhoto.startsWith('data:image/')) {
+      photoOut = await this.firebaseService.updateAccountProfilePhoto(rawPhoto);
+    } else if (rawPhoto) {
+      photoOut = rawPhoto;
+    }
+
+    if (currentPassword) {
+      this.lastCredentialUpdate = await this.firebaseService.updateSignedInUserCredentials(currentPassword, {
+        name,
+        email,
+        phone,
+        ...(photoOut !== undefined ? { photo: photoOut } : {}),
+      });
+      this.loginEmail = this.lastCredentialUpdate.loginEmail;
+      return;
+    }
+
+    await this.firebaseService.updateUserProfile({
+      name,
+      ...(photoOut !== undefined ? { photo: photoOut } : {}),
+      email: email || null,
+      phoneNumber: phone || null,
+      caregiverInfo: {
+        name,
+        contactEmail: email || null,
+        contactPhone: phone || null,
+      },
+    });
+  }
+
+  private async showProfileSaveSuccessMessage(): Promise<void> {
+    const update = this.lastCredentialUpdate;
+    if (update?.authEmailStatus === 'updated' && update.loginEmail) {
+      await this.confirmService.success(
+        `Changes saved successfully. Sign in with ${update.loginEmail}.`
+      );
+      return;
+    }
+    if (update?.authEmailStatus === 'profile_only') {
+      const note = (update.authUpdateNote || '').trim();
+      await this.confirmService.success(
+        note
+          ? `Your profile was saved.\n\n${note}\n\nYou can still sign in with ${update.loginEmail}.`
+          : `Your profile was saved. Sign in still uses ${update.loginEmail}.`
+      );
+      return;
+    }
+    await this.confirmService.success('Changes saved successfully.');
   }
 
   private async loadProfile(): Promise<void> {
     try {
       const profile = (await this.firebaseService.getUserProfile()) as AccountProfileData | null;
       const auth = this.firebaseService.getCurrentUser();
+
+      this.loginEmail = (auth?.email || '').trim().toLowerCase();
 
       if (!profile) {
         this.email = auth?.email || '';

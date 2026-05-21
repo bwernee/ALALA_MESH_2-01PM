@@ -2,6 +2,10 @@ import { Component } from '@angular/core';
 import { Router } from '@angular/router';
 import { ViewWillEnter } from '@ionic/angular';
 import { FirebaseService } from '../../services/firebase.service';
+import {
+  clearAccountSessionLocalState,
+  notifyAccountSessionChanged,
+} from '../../utils/account-session.util';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -128,21 +132,18 @@ export class SignupPage implements ViewWillEnter {
         createdAt: new Date().toISOString()
       };
 
+      clearAccountSessionLocalState();
+
       localStorage.setItem('userData', JSON.stringify(userData));
       localStorage.setItem('userLoggedIn', 'true');
       localStorage.setItem('userEmail', email);
       localStorage.setItem('userId', user.uid);
 
-      try {
-        localStorage.removeItem('patientDetails');
-        ['peopleCards', 'placesCards', 'objectsCards'].forEach(k => localStorage.removeItem(k));
-        ['peopleCards_' + user.uid, 'placesCards_' + user.uid, 'objectsCards_' + user.uid].forEach(k =>
-          localStorage.removeItem(k)
-        );
-      } catch {}
+      notifyAccountSessionChanged(user.uid);
 
       this.router.navigate(['/patients-dashboard'], {
-        queryParams: { first: '1' }
+        queryParams: { first: '1' },
+        replaceUrl: true,
       });
     } catch (error: any) {
       console.error('Signup error:', error);

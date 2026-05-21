@@ -1,5 +1,5 @@
-<ion-content class="lavender-content progress-screen" [scrollY]="true" [fullscreen]="false">
-  <div class="lavender-container app-container">
+<ion-content class="lavender-content progress-screen" [scrollY]="false" [fullscreen]="false">
+  <div class="lavender-container app-container progress-hub">
     <app-global-header>
       <div gh-left>
         <ion-buttons>
@@ -16,94 +16,58 @@
       </div>
     </app-global-header>
 
-    <div *ngIf="isLoading" class="loading-container alala-page-loading">
+    <div *ngIf="isLoading" class="loading-container alala-page-loading progress-hub__loading">
       <ion-spinner name="crescent"></ion-spinner>
       <p>Loading progress…</p>
     </div>
-  
-  <div class="cards-container" *ngIf="!isLoading">
-      <div class="statistics-section">
-        <div class="section-header-text">
-          <h2>
+
+    <div class="cards-container progress-hub__cards" *ngIf="!isLoading">
+      <div class="statistics-card progress-hub-card" routerLink="/statistics">
+        <div class="card-glow"></div>
+        <div class="card-content">
+          <div class="statistics-icon">
             <ion-icon name="stats-chart-outline"></ion-icon>
-            Statistics
-          </h2>
-        </div>
-        
-        <div class="statistics-button-container">
-          <div
-            class="statistics-card"
-            routerLink="/statistics">
-            <div class="card-glow"></div>
-            <div class="card-content">
-              <div class="statistics-icon">
-                <ion-icon name="stats-chart-outline"></ion-icon>
-              </div>
-              <h3>View Statistics</h3>
-              <p>Charts for accuracy and time</p>
-              <div class="play-button">
-                <ion-icon name="stats-chart-outline"></ion-icon>
-                View Details
-              </div>
-            </div>
           </div>
-        </div>
-      </div>
-      
-      <div class="category-section">
-        <div class="section-header-text">
-          <h2>
-            <ion-icon name="analytics-outline"></ion-icon>
-            Category Performance
-          </h2>
-        </div>
-        
-        <div class="category-performance-button-container">
-          <div class="category-performance-card" routerLink="/category-performance">
-            <div class="card-glow"></div>
-            <div class="card-content">
-              <div class="category-performance-icon">
-                <ion-icon name="analytics-outline"></ion-icon>
-              </div>
-              <h3>Performance by Category</h3>
-              <p>See how each category scores</p>
-              <div class="play-button">
-                <ion-icon name="analytics"></ion-icon>
-                View Details
-              </div>
-            </div>
+          <h3>Statistics</h3>
+          <p>Charts for accuracy and time</p>
+          <div class="play-button">
+            <ion-icon name="stats-chart-outline"></ion-icon>
+            View Details
           </div>
         </div>
       </div>
 
-      
-      <div class="session-section">
-        <div class="section-header-text">
-          <h2>
-            <ion-icon name="calendar-outline"></ion-icon>
-            Recent Sessions
-          </h2>
+      <div class="category-performance-card progress-hub-card" routerLink="/category-performance">
+        <div class="card-glow"></div>
+        <div class="card-content">
+          <div class="category-performance-icon">
+            <ion-icon name="analytics-outline"></ion-icon>
+          </div>
+          <h3>Category Performance</h3>
+          <p>See how each category scores</p>
+          <div class="play-button">
+            <ion-icon name="analytics"></ion-icon>
+            View Details
+          </div>
         </div>
-        
-        <div class="recent-sessions-button-container">
-          <div class="recent-sessions-card" routerLink="/recent-sessions">
-            <div class="card-glow"></div>
-            <div class="card-content">
-              <div class="recent-sessions-icon">
-                <ion-icon name="calendar-outline"></ion-icon>
-              </div>
-              <h3>Session History</h3>
-              <p>Open your last sessions</p>
-              <div class="play-button">
-                <ion-icon name="time"></ion-icon>
-                View History
-              </div>
-            </div>
+      </div>
+
+      <div class="recent-sessions-card progress-hub-card" routerLink="/recent-sessions">
+        <div class="card-glow"></div>
+        <div class="card-content">
+          <div class="recent-sessions-icon">
+            <ion-icon name="calendar-outline"></ion-icon>
+          </div>
+          <h3>Session History</h3>
+          <p>Open your last sessions</p>
+          <div class="play-button">
+            <ion-icon name="time"></ion-icon>
+            View History
           </div>
         </div>
       </div>
     </div>
-
+  </div>
 
 <div class="caregiver-bottom-nav app-bottom-nav" *ngIf="!isPatientMode">
   <div class="nav-container app-bottom-nav__inner">
@@ -163,4 +127,3 @@
     </div>
   </div>
 </div>
-

@@ -180,24 +180,7 @@
       
       <h3 class="edit-title">Edit Place</h3>
       
-      <div class="edit-image-section">
-        <div class="image-preview">
-          <img [src]="editCardImage" alt="Preview" *ngIf="editCardImage" />
-          <div class="no-image" *ngIf="!editCardImage">
-            <ion-icon name="image-outline"></ion-icon>
-          </div>
-        </div>
-        <button type="button" class="change-image-btn" (click)="triggerImagePicker()">
-          <ion-icon name="camera-outline"></ion-icon>
-          Change Photo
-        </button>
-        <input 
-          type="file" 
-          accept="image/*" 
-          class="hidden-input" 
-          #editImageInput
-          (change)="onEditImageSelected($event)" />
-      </div>
+      <app-flashcard-edit-photo-section [(imageUrl)]="editCardImage"></app-flashcard-edit-photo-section>
       
       <div class="edit-form">
         <label class="form-label">Name</label>

@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, ChangeDetectorRef, NgZone, ViewChild, ElementRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, NgZone } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AlertController, LoadingController } from '@ionic/angular';
 import { withDeletingSpinner, withSavingSpinner } from '../../utils/delete-loading.util';
@@ -69,7 +69,6 @@ export class ObjectsPage implements OnInit, OnDestroy {
   showCardMenu = false;
   editCardLabel = '';
   editCardImage = '';
-  @ViewChild('editImageInput') editImageInput!: ElementRef<HTMLInputElement>;
 
   
   private audioContext: AudioContext | null = null;
@@ -493,23 +492,6 @@ export class ObjectsPage implements OnInit, OnDestroy {
     this.editCardImage = '';
   }
 
-  triggerImagePicker() {
-    this.editImageInput?.nativeElement?.click();
-  }
-
-  onEditImageSelected(event: Event) {
-    const input = event.target as HTMLInputElement;
-    if (input.files && input.files[0]) {
-      const file = input.files[0];
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        this.editCardImage = e.target?.result as string;
-        this.cdr.detectChanges();
-      };
-      reader.readAsDataURL(file);
-    }
-  }
-
   async saveCardEdit() {
     if (!this.currentCard?.id) return;
 
@@ -532,13 +514,19 @@ export class ObjectsPage implements OnInit, OnDestroy {
 
     try {
       await withSavingSpinner(this.loadingCtrl, async () => {
-        await saveBuiltinFlashcardEdit(this.firebaseService, 'objects', cardId, label, image);
+        const savedSrc = await saveBuiltinFlashcardEdit(
+          this.firebaseService,
+          'objects',
+          cardId,
+          label,
+          image
+        );
 
-        const list = patchFlashcardInList(this.objectCards, cardId, label, image);
+        const list = patchFlashcardInList(this.objectCards, cardId, label, savedSrc);
         this.objectCards = list;
         this.saveCards(list);
         this.syncCurrentCardFromList(list);
-        dispatchFlashcardUpdated(cardId, 'objects', label, image);
+        dispatchFlashcardUpdated(cardId, 'objects', label, savedSrc);
 
         this.cdr.detectChanges();
         this.closeEditModal();

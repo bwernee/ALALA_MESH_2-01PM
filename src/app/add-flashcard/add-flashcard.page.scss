@@ -671,7 +671,8 @@ app-global-header {
   font-size: 1rem;
   text-transform: none;
   letter-spacing: 0;
-  height: 56px;
+  height: 48px;
+  min-height: 48px;
   margin: 0;
   width: 100%;
 }
@@ -679,6 +680,8 @@ app-global-header {
 .save-section--stacked .save-flashcard-btn {
   width: 100%;
   margin: 0;
+  height: 48px;
+  min-height: 48px;
 }
 
 .save-section {
@@ -690,7 +693,8 @@ app-global-header {
     --color: #ffffff;
     --border-radius: 999px;
     --border-width: 0;
-    height: 56px;
+    height: 48px;
+    min-height: 48px;
     font-weight: 800;
     font-size: 1.05rem;
     text-transform: none;

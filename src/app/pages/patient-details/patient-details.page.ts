@@ -150,17 +150,17 @@ export class PatientDetailsPage implements OnInit {
       return;
     }
 
+    const ok = await this.confirmService.confirm({
+      title: 'Save patient?',
+      message: 'Save this patient and continue?',
+      confirmText: 'Save',
+      cancelText: 'Cancel',
+    });
+    if (!ok) return;
+
     this.isLoading = true;
 
     try {
-      const ok = await this.confirmService.confirm({
-        title: 'Save patient?',
-        message: 'Save this patient and continue?',
-        confirmText: 'Save',
-        cancelText: 'Cancel'
-      });
-      if (!ok) return;
-
       const patientDetails = {
         firstName,
         lastName,

@@ -74,7 +74,7 @@ export class ProgressPage implements OnInit, OnDestroy {
   ) {}
 
   goBack(): void {
-    this.location.back();
+    void this.router.navigate(['/home']);
   }
 
   async ngOnInit() {
@@ -152,7 +152,7 @@ export class ProgressPage implements OnInit, OnDestroy {
 
   // ─── Stats & session processing ─────────────────────────────────────────────
   // overallStats = flashcards (People/Places/Objects) + Category Match only; brain games have their own rows.
-  // categoryStats: Memory Recall = latest play; Guess the Silhouettes = totals across sessions in the filter.
+  // categoryStats: Memory Recall / Guess the Silhouettes = totals across sessions in the filter.
 
   /** Pure aggregate for a session list (used for UI + Firestore). */
   private buildOverallStatsFromSessions(sessions: any[]): typeof this.overallStats {

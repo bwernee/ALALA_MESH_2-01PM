@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ViewWillEnter } from '@ionic/angular';
 import { FirebaseService } from '../../services/firebase.service';
+import { ConfirmService } from '../../services/confirm.service';
 
 const CATEGORIES_KEY = 'alala_custom_categories_v1';
 const CARDS_PREFIX = 'alala_cards_';
@@ -32,7 +33,8 @@ export class BrainGameCategorySelectPage implements OnInit, ViewWillEnter {
   constructor(
     private route: ActivatedRoute,
     private router: Router,
-    private firebaseService: FirebaseService
+    private firebaseService: FirebaseService,
+    private confirmService: ConfirmService
   ) {}
 
   /**
@@ -185,10 +187,18 @@ export class BrainGameCategorySelectPage implements OnInit, ViewWillEnter {
   }
 
   pickBuiltin(b: 'people' | 'places' | 'objects'): void {
+    if ((this.counts[b] ?? 0) < 1) {
+      void this.confirmService.notifyEmpty('No items available.');
+      return;
+    }
     void this.router.navigate([`/${this.gameKey}`], { queryParams: { builtin: b } });
   }
 
   pickCustom(id: string): void {
+    if ((this.counts.custom[id] ?? 0) < 1) {
+      void this.confirmService.notifyEmpty('No items available.');
+      return;
+    }
     void this.router.navigate([`/${this.gameKey}`], { queryParams: { custom: id } });
   }
 

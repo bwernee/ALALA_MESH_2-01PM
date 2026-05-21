@@ -18,22 +18,11 @@
     </app-global-header>
     
 
-    <div class="cute-card change-password-card settings-ion-card-row" (click)="changePassword()" role="button" tabindex="0">
-      <div class="change-password-row">
-        <div class="change-password-icon" aria-hidden="true">
-          <ion-icon name="key-outline"></ion-icon>
-        </div>
-        <div class="change-password-text">
-          <span class="change-password-title">Change account password</span>
-          <span class="change-password-sub">Update your login password</span>
-        </div>
-        <ion-icon name="chevron-forward-outline" class="change-password-chevron" aria-hidden="true"></ion-icon>
-      </div>
-    </div>
-
-
     <div class="cute-card contacts-card">
-      <div class="card-header settings-ion-card-row card-header--trusted-chevron" (click)="toggleSection('contacts')">
+      <div
+        class="card-header settings-ion-card-row card-header--trusted-chevron"
+        [class.card-header--busy]="contactsSectionToggleBusy"
+        (click)="toggleSection('contacts')">
         <div class="header-content">
           <div class="header-icon">
             <ion-icon name="people-outline"></ion-icon>
@@ -49,9 +38,13 @@
       </div>
 
       <div class="section-content section-content--trusted-tight" *ngIf="expandedSections['contacts']">
-        <div class="loading-container alala-page-loading trusted-family-section-loading" *ngIf="trustedFamilySectionLoading">
+        <div
+          class="trusted-family-section-loading"
+          *ngIf="trustedFamilySectionLoading"
+          aria-live="polite"
+          aria-busy="true">
           <ion-spinner name="crescent"></ion-spinner>
-          <p>Loading trusted family…</p>
+          <span>Loading…</span>
         </div>
         <div class="contacts-section contacts-section--trusted-family" *ngIf="canManageTrustedFamily && !trustedFamilySectionLoading">
           <p class="trusted-family-empty" *ngIf="patientsForTrustedFamily.length === 0">
@@ -80,17 +73,21 @@
                 You have more than one patient. Open <strong>Patients</strong>, tap the patient you want to share, then
                 return here.
               </p>
-              <ion-button size="small" fill="outline" class="trusted-family-context__btn" (click)="confirmGoToPatientsForSwitch()">
-                Open Patients
+              <ion-button
+                size="small"
+                fill="outline"
+                class="trusted-family-context__btn"
+                [disabled]="footerPatientsNavBusy"
+                (click)="confirmGoToPatientsForSwitch()">
+                <ion-spinner *ngIf="footerPatientsNavBusy" name="crescent"></ion-spinner>
+                <span *ngIf="!footerPatientsNavBusy">Open Patients</span>
               </ion-button>
             </div>
           </div>
 
           <div class="trusted-family-send" *ngIf="trustedFamilyPatientId">
             <p class="trusted-family-send__steps">
-              <strong>1.</strong> Type their email or phone, the same one they used for ALALA.<br />
-              <strong>2.</strong> Tap send. They'll see the request and can accept.<br />
-              <strong>Tip:</strong> Each patient also has a permanent access code on <strong>Patient Profile</strong>; trusted family can enter that code on <strong>My Patients</strong> to request access (you approve or decline).
+              Enter the email or phone they use for ALALA, then tap send. They accept the invite in the app.
             </p>
 
             <form (ngSubmit)="sendTrustedFamilyInvite()" #trustedFamilyForm="ngForm">
@@ -110,45 +107,53 @@
               <ion-button
                 expand="block"
                 type="submit"
-                class="cute-button trusted-family-send__submit"
+                class="cute-button trusted-family-send__submit alala-inline-busy"
                 [disabled]="trustedFamilyLoading || !trustedFamilyContact.trim()">
-                <ion-spinner *ngIf="trustedFamilyLoading" name="crescent"></ion-spinner>
-                <ion-icon *ngIf="!trustedFamilyLoading" name="send-outline" slot="start"></ion-icon>
-                <span *ngIf="!trustedFamilyLoading">Send access invite</span>
+                <span class="trusted-family-send__btn-inner">
+                  <ion-spinner *ngIf="trustedFamilyLoading" name="crescent"></ion-spinner>
+                  <ion-icon *ngIf="!trustedFamilyLoading" name="send-outline"></ion-icon>
+                  <span>{{ trustedFamilyLoading ? 'Sending…' : 'Send access invite' }}</span>
+                </span>
               </ion-button>
             </form>
-          </div>
 
-          <div class="trusted-family-list" *ngIf="trustedFamilyPatientId && pendingInvitesSent.length > 0">
-            <h4>Waiting for them to accept</h4>
-            <div class="contact-item" *ngFor="let inv of pendingInvitesSent">
-              <div class="contact-avatar">
-                <ion-icon name="hourglass-outline"></ion-icon>
-              </div>
-              <div class="contact-info">
-                <div class="contact-name">{{ inviteeDisplayName(inv.inviteeUserId) }}</div>
-                <div class="contact-code">Pending</div>
-              </div>
-              <button type="button" class="trusted-family-cancel-invite" (click)="cancelPendingTrustedInviteSent(inv)">
-                Cancel
+            <div class="trusted-family-access-stack-wrap" *ngIf="activeGrants.length > 0">
+              <span class="trusted-family-access-stack__label">With Access</span>
+              <button
+                type="button"
+                class="trusted-family-access-stack"
+                (click)="openTrustedFamilyAccessModal()"
+                aria-label="View who has access">
+                <span
+                  class="trusted-family-access-stack__circle"
+                  *ngFor="let slot of accessStackSlots; let i = index"
+                  [style.z-index]="i + 1">
+                  <img *ngIf="slot.type === 'photo'" [src]="slot.photoUrl" alt="" />
+                  <span *ngIf="slot.type === 'initials'" class="trusted-family-access-stack__initials">{{ slot.label }}</span>
+                  <span *ngIf="slot.type === 'more'" class="trusted-family-access-stack__more">{{ slot.label }}</span>
+                </span>
+              </button>
+            </div>
+
+            <div class="trusted-family-access-stack-wrap" *ngIf="pendingInvitesSent.length > 0">
+              <span class="trusted-family-access-stack__label">Pending</span>
+              <button
+                type="button"
+                class="trusted-family-access-stack"
+                (click)="openTrustedFamilyPendingModal()"
+                aria-label="View pending invitations">
+                <span
+                  class="trusted-family-access-stack__circle"
+                  *ngFor="let slot of pendingStackSlots; let i = index"
+                  [style.z-index]="i + 1">
+                  <img *ngIf="slot.type === 'photo'" [src]="slot.photoUrl" alt="" />
+                  <span *ngIf="slot.type === 'initials'" class="trusted-family-access-stack__initials">{{ slot.label }}</span>
+                  <span *ngIf="slot.type === 'more'" class="trusted-family-access-stack__more">{{ slot.label }}</span>
+                </span>
               </button>
             </div>
           </div>
 
-          <div class="trusted-family-list trusted-family-list--access" *ngIf="trustedFamilyPatientId && activeGrants.length > 0">
-            <h4>Already has access</h4>
-            <div class="access-grants-wrap">
-              <div class="access-grant-chip" *ngFor="let g of activeGrants">
-                <div class="access-grant-chip__avatar">
-                  <img *ngIf="g.photoUrl" [src]="g.photoUrl" alt="" />
-                  <div *ngIf="!g.photoUrl" class="access-grant-chip__fallback">
-                    <ion-icon name="person-outline"></ion-icon>
-                  </div>
-                </div>
-                <span class="access-grant-chip__name">{{ grantDisplayFirstName(g) }}</span>
-              </div>
-            </div>
-          </div>
         </div>
 
         <div class="contacts-section" *ngIf="!canManageTrustedFamily">
@@ -160,9 +165,13 @@
       </div>
     </div>
 
-    
     <div class="options-section">
-      <div class="option-item" (click)="clearAllData()">
+      <button
+        type="button"
+        class="option-item"
+        [class.option-item--busy]="clearAllDataBusy"
+        [disabled]="clearAllDataBusy"
+        (click)="clearAllData()">
         <div class="option-icon clear-data">
           <ion-icon name="trash-outline"></ion-icon>
         </div>
@@ -170,15 +179,20 @@
           <div class="option-title">Clear All Data</div>
           <div class="option-subtitle">Remove all game progress</div>
         </div>
-        <ion-icon name="chevron-forward-outline" class="option-arrow"></ion-icon>
-      </div>
-      
-      <div
+        <span class="option-action" *ngIf="clearAllDataBusy">
+          <ion-spinner name="crescent"></ion-spinner>
+          <span class="option-action-label">Clearing…</span>
+        </span>
+        <ion-icon *ngIf="!clearAllDataBusy" name="chevron-forward-outline" class="option-arrow"></ion-icon>
+      </button>
+
+      <button
+        type="button"
         class="option-item option-item--delete-patient"
         *ngIf="settingsPatientExitAction === 'deleteOwner'"
-        (click)="deletePatient()"
-        role="button"
-        tabindex="0">
+        [class.option-item--busy]="deletePatientBusy"
+        [disabled]="deletePatientBusy"
+        (click)="deletePatient()">
         <div class="option-icon delete-patient">
           <ion-icon name="person-remove-outline"></ion-icon>
         </div>
@@ -186,15 +200,20 @@
           <div class="option-title">Delete patient account</div>
           <div class="option-subtitle">This will permanently delete the patient's account.</div>
         </div>
-        <ion-icon name="chevron-forward-outline" class="option-arrow"></ion-icon>
-      </div>
+        <span class="option-action" *ngIf="deletePatientBusy">
+          <ion-spinner name="crescent"></ion-spinner>
+          <span class="option-action-label">Deleting…</span>
+        </span>
+        <ion-icon *ngIf="!deletePatientBusy" name="chevron-forward-outline" class="option-arrow"></ion-icon>
+      </button>
 
-      <div
+      <button
+        type="button"
         class="option-item option-item--delete-patient"
         *ngIf="settingsPatientExitAction === 'removeGrantee'"
-        (click)="removeGrantedPatientAccess()"
-        role="button"
-        tabindex="0">
+        [class.option-item--busy]="removeGranteeBusy"
+        [disabled]="removeGranteeBusy"
+        (click)="removeGrantedPatientAccess()">
         <div class="option-icon delete-patient">
           <ion-icon name="log-out-outline"></ion-icon>
         </div>
@@ -202,10 +221,19 @@
           <div class="option-title">Remove access</div>
           <div class="option-subtitle">Leave this patient's shared access</div>
         </div>
-        <ion-icon name="chevron-forward-outline" class="option-arrow"></ion-icon>
-      </div>
-      
-      <div class="option-item option-item--logout" (click)="logout()">
+        <span class="option-action" *ngIf="removeGranteeBusy">
+          <ion-spinner name="crescent"></ion-spinner>
+          <span class="option-action-label">Removing…</span>
+        </span>
+        <ion-icon *ngIf="!removeGranteeBusy" name="chevron-forward-outline" class="option-arrow"></ion-icon>
+      </button>
+
+      <button
+        type="button"
+        class="option-item option-item--logout"
+        [class.option-item--busy]="logoutBusy"
+        [disabled]="logoutBusy"
+        (click)="logout()">
         <div class="option-icon logout-icon">
           <ion-icon name="log-out-outline"></ion-icon>
         </div>
@@ -213,12 +241,137 @@
           <div class="option-title">Logout</div>
           <div class="option-subtitle">Sign out of your account</div>
         </div>
-        <ion-icon name="chevron-forward-outline" class="option-arrow"></ion-icon>
-      </div>
+        <span class="option-action" *ngIf="logoutBusy">
+          <ion-spinner name="crescent"></ion-spinner>
+          <span class="option-action-label">Logging out…</span>
+        </span>
+        <ion-icon *ngIf="!logoutBusy" name="chevron-forward-outline" class="option-arrow"></ion-icon>
+      </button>
     </div>
 
   </div>
 </ion-content>
+
+<div
+  *ngIf="showTrustedFamilyAccessModal"
+  class="modal-overlay tf-access-overlay"
+  (click)="closeTrustedFamilyAccessModal()"
+  role="presentation">
+  <div
+    class="tf-access-modal"
+    role="dialog"
+    aria-labelledby="tf-access-modal-title"
+    aria-modal="true"
+    (click)="$event.stopPropagation()">
+    <div class="tf-access-modal__card">
+      <header class="tf-access-modal__header">
+        <h2 id="tf-access-modal-title" class="tf-access-modal__title">Family with access</h2>
+        <button
+          type="button"
+          class="tf-access-modal__close"
+          (click)="closeTrustedFamilyAccessModal()"
+          aria-label="Close">
+          <ion-icon name="close" aria-hidden="true"></ion-icon>
+        </button>
+      </header>
+      <div class="tf-access-modal__list">
+        <div class="tf-access-modal__row tf-access-modal__row--access" *ngFor="let g of visibleAccessGrants">
+          <div class="tf-access-modal__avatar" [class.tf-access-modal__avatar--placeholder]="!g.photoUrl">
+            <img *ngIf="g.photoUrl" [src]="g.photoUrl" alt="" />
+            <ion-icon *ngIf="!g.photoUrl" name="person-outline" aria-hidden="true"></ion-icon>
+          </div>
+          <span class="tf-access-modal__name">{{ grantDisplayName(g) }}</span>
+          <button
+            type="button"
+            class="tf-access-modal__remove"
+            [disabled]="removeGrantBusyId === g.id"
+            (click)="removeFamilyAccessGrant(g, $event)">
+            <ion-spinner *ngIf="removeGrantBusyId === g.id" name="crescent"></ion-spinner>
+            <span *ngIf="removeGrantBusyId !== g.id">Remove</span>
+          </button>
+        </div>
+      </div>
+      <button
+        type="button"
+        class="tf-access-modal__toggle-list"
+        *ngIf="hasMoreAccessGrants"
+        (click)="expandAccessList()">
+        Show more
+      </button>
+      <button
+        type="button"
+        class="tf-access-modal__toggle-list"
+        *ngIf="hasCollapsedAccessGrants"
+        (click)="collapseAccessList()">
+        Show less
+      </button>
+      <footer class="tf-access-modal__footer">
+        <button type="button" class="tf-access-modal__ok" (click)="closeTrustedFamilyAccessModal()">OK</button>
+      </footer>
+    </div>
+  </div>
+</div>
+
+<div
+  *ngIf="showTrustedFamilyPendingModal"
+  class="modal-overlay tf-access-overlay"
+  (click)="closeTrustedFamilyPendingModal()"
+  role="presentation">
+  <div
+    class="tf-access-modal"
+    role="dialog"
+    aria-labelledby="tf-pending-modal-title"
+    aria-modal="true"
+    (click)="$event.stopPropagation()">
+    <div class="tf-access-modal__card">
+      <header class="tf-access-modal__header">
+        <h2 id="tf-pending-modal-title" class="tf-access-modal__title">Pending</h2>
+        <button
+          type="button"
+          class="tf-access-modal__close"
+          (click)="closeTrustedFamilyPendingModal()"
+          aria-label="Close">
+          <ion-icon name="close" aria-hidden="true"></ion-icon>
+        </button>
+      </header>
+      <div class="tf-access-modal__list">
+        <div class="tf-access-modal__row tf-access-modal__row--pending" *ngFor="let inv of visiblePendingInvites">
+          <div class="tf-access-modal__avatar" [class.tf-access-modal__avatar--placeholder]="!inviteePhotoUrl(inv.inviteeUserId)">
+            <img *ngIf="inviteePhotoUrl(inv.inviteeUserId)" [src]="inviteePhotoUrl(inv.inviteeUserId)" alt="" />
+            <ion-icon *ngIf="!inviteePhotoUrl(inv.inviteeUserId)" name="person-outline" aria-hidden="true"></ion-icon>
+          </div>
+          <span class="tf-access-modal__name">{{ inviteeDisplayName(inv.inviteeUserId) }}</span>
+          <span class="tf-access-modal__status">Pending</span>
+          <button
+            type="button"
+            class="tf-access-modal__cancel"
+            [disabled]="cancelInviteBusyId === inv.id"
+            (click)="cancelPendingTrustedInviteSent(inv, $event)">
+            <ion-spinner *ngIf="cancelInviteBusyId === inv.id" name="crescent"></ion-spinner>
+            <span *ngIf="cancelInviteBusyId !== inv.id">Cancel</span>
+          </button>
+        </div>
+      </div>
+      <button
+        type="button"
+        class="tf-access-modal__toggle-list"
+        *ngIf="hasMorePendingInvites"
+        (click)="expandPendingList()">
+        Show more
+      </button>
+      <button
+        type="button"
+        class="tf-access-modal__toggle-list"
+        *ngIf="hasCollapsedPendingInvites"
+        (click)="collapsePendingList()">
+        Show less
+      </button>
+      <footer class="tf-access-modal__footer">
+        <button type="button" class="tf-access-modal__ok" (click)="closeTrustedFamilyPendingModal()">OK</button>
+      </footer>
+    </div>
+  </div>
+</div>
 
 <div class="caregiver-bottom-nav" *ngIf="!isPatientMode">
   <div class="nav-container">
@@ -250,9 +403,13 @@
       <span class="nav-label">Settings</span>
     </div>
 
-    <div class="nav-item" (click)="patientFooterNav.goToPatientsDashboardFromFooter()">
+    <div
+      class="nav-item"
+      [class.nav-item--busy]="footerPatientsNavBusy"
+      (click)="onPatientsFooterNavClick()">
       <div class="nav-icon">
-        <ion-icon name="people-outline"></ion-icon>
+        <ion-spinner *ngIf="footerPatientsNavBusy" name="crescent"></ion-spinner>
+        <ion-icon *ngIf="!footerPatientsNavBusy" name="people-outline"></ion-icon>
       </div>
       <span class="nav-label">Patients</span>
     </div>
@@ -275,3 +432,4 @@
     </div>
   </div>
 </div>
+

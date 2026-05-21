@@ -27,8 +27,22 @@
   word-break: break-word;
   max-width: 100%;
   line-height: 1.3;
-  font-size: clamp(0.68rem, 2.4vw, 0.78rem) !important;
+  font-size: clamp(0.72rem, 2.6vw, 0.82rem) !important;
   margin: 0;
+}
+
+/* Title + subtitle sit close together (Notifications, Settings, dashboards) */
+:host ::ng-deep .app-header__body,
+.app-header__body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px !important;
+}
+
+:host ::ng-deep .app-header__title,
+.app-header__title {
+  margin-bottom: 0 !important;
 }
 
 /* Important labels — never ellipsis */
@@ -74,6 +88,7 @@ ion-loading.alala-app-loading::part(backdrop) {
 }
 
 /* ─── Modal scrim + interaction lock ─── */
+body:has(.tf-access-overlay),
 body:has(.modal-overlay),
 body:has(.media-reels-viewer),
 body:has(.viewer-reels-overlay),
@@ -89,6 +104,7 @@ body.alala-modal-open {
   touch-action: none;
 }
 
+body:has(.tf-access-overlay) ion-content,
 body:has(.modal-overlay) ion-content,
 body:has(.media-reels-viewer) ion-content,
 body:has(.viewer-reels-overlay) ion-content,
@@ -109,6 +125,7 @@ body:has(ion-modal.show-modal) ion-modal ion-header,
 body:has(ion-modal.show-modal) ion-modal ion-toolbar,
 body:has(ion-modal.show-modal) ion-modal ion-segment,
 body:has(ion-modal.show-modal) ion-modal ion-segment-button,
+body:has(ion-modal.show-modal) ion-modal ion-label,
 body:has(ion-modal.show-modal) ion-modal ion-button,
 body:has(ion-modal.show-modal) ion-modal button,
 body:has(ion-modal.show-modal) ion-modal article,
@@ -127,6 +144,12 @@ body:has(ion-modal.show-modal) ion-modal ion-content::part(background) {
   pointer-events: auto !important;
 }
 
+body:has(ion-alert) ion-alert,
+body:has(ion-alert) .alert-wrapper {
+  pointer-events: auto !important;
+}
+
+body:has(.tf-access-overlay) .tf-access-overlay,
 body:has(.modal-overlay) .modal-overlay,
 body:has(.media-reels-viewer) .media-reels-viewer,
 body:has(.viewer-reels-overlay) .viewer-reels-overlay,
@@ -161,7 +184,12 @@ body:has(ion-modal.show-modal) ion-modal {
   -webkit-overflow-scrolling: touch;
 }
 
-.modal-content.modal-content--patient-details-fit {
+.modal-content.modal-content--patient-details-fit:not(.patients-add-patient-modal) {
+  overflow: hidden;
+  overflow-y: hidden;
+}
+
+.patients-add-patient-modal.modal-content--patient-details-fit {
   overflow: hidden;
   overflow-y: hidden;
 }
@@ -266,6 +294,39 @@ body:has(ion-modal.show-modal) ion-modal {
   font-size: var(--app-button-font-size, 14px);
 }
 
+/* Inline busy: [spinner] Saving… — horizontal row (Add Patient reference) */
+.alala-inline-busy,
+.alala-modal-actions .save-button,
+.modal-buttons .save-button,
+.patient-details-screen .save-button::part(native),
+ion-button.alala-inline-busy::part(native) {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+}
+
+.alala-inline-busy ion-spinner,
+.alala-modal-actions .save-button ion-spinner,
+.modal-buttons .save-button ion-spinner,
+.patient-details-screen .save-button ion-spinner,
+ion-button.alala-inline-busy ion-spinner {
+  width: 1.15em;
+  height: 1.15em;
+  flex-shrink: 0;
+  margin: 0 !important;
+}
+
+.trusted-family-send__btn-inner {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
 /* ─── In-page loading (lists, dashboards, memories) ─── */
 .loading-container,
 .alala-page-loading {
@@ -288,7 +349,7 @@ body:has(ion-modal.show-modal) ion-modal {
   height: 36px;
 }
 
-/* Smaller helper / subtext copy app-wide (~¼ title size, tight spacing) */
+/* Helper / subtext — readable, compact line height */
 .option-subtitle,
 .trusted-family-hint,
 .trusted-family-send__steps,
@@ -307,10 +368,41 @@ body:has(ion-modal.show-modal) ion-modal {
 .contacts-section .contact-code,
 .form-field ion-label,
 .patient-card__legal,
-.patient-pill,
-.album-chip__count {
-  font-size: 0.72rem !important;
-  line-height: 1.25 !important;
+.patient-pill {
+  font-size: 0.8rem !important;
+  line-height: 1.35 !important;
+}
+
+.header-section p,
+.header-text__hint,
+.edit-context-hint,
+.detail-value--muted,
+.welcome-text p,
+.home-welcome p,
+.login-subtitle,
+.signup-hint,
+.role-choice-summary__text,
+.form-group label,
+.patient-details-screen .header-section p {
+  font-size: 0.8rem !important;
+  line-height: 1.35 !important;
+}
+
+/* Confirm / action modals — title close to description */
+.alala-confirm-modal .modal-header,
+.modal-content.alala-confirm-modal .modal-header {
+  margin-bottom: 12px;
+
+  h1 {
+    margin: 0 0 4px;
+    line-height: 1.2;
+  }
+
+  p {
+    margin: 0;
+    font-size: 0.8rem !important;
+    line-height: 1.35 !important;
+  }
 }
 
 /* Unified multi-select toolbar (Photo Memories style, oblong white pills) */

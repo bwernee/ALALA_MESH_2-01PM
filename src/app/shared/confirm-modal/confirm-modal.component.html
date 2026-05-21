@@ -6,11 +6,35 @@
       aria-modal="true"
       (click)="$event.stopPropagation()"
       [attr.aria-labelledby]="title.trim() ? 'confirm-modal-title' : null">
-      <div class="confirm-modal__header" *ngIf="title?.trim()">
-        <h2 class="confirm-modal__title" id="confirm-modal-title">{{ title }}</h2>
+      <div class="confirm-modal__header" [class.confirm-modal__header--titled]="!!title.trim()">
+        <h2
+          class="confirm-modal__title"
+          id="confirm-modal-title"
+          *ngIf="title?.trim()">{{ title }}</h2>
+        <button
+          type="button"
+          class="confirm-modal__close"
+          *ngIf="showClose"
+          (click)="close()"
+          aria-label="Close">
+          <ion-icon name="close" aria-hidden="true"></ion-icon>
+        </button>
       </div>
 
       <p class="confirm-modal__message">{{ message }}</p>
+
+      <div class="confirm-modal__input-wrap" *ngIf="showInput">
+        <label class="confirm-modal__input-label" *ngIf="inputLabel?.trim()">{{ inputLabel }}</label>
+        <ion-input
+          class="confirm-modal__input"
+          type="text"
+          [(ngModel)]="inputValue"
+          [placeholder]="inputPlaceholder"
+          [disabled]="interactionLocked"
+          (ionInput)="inputError = ''"
+        ></ion-input>
+        <p class="confirm-modal__input-error" *ngIf="inputError">{{ inputError }}</p>
+      </div>
 
       <div
         class="confirm-modal__actions"
@@ -20,6 +44,7 @@
           *ngIf="showDismiss"
           class="confirm-modal__btn confirm-modal__btn--secondary"
           fill="outline"
+          [disabled]="interactionLocked"
           (click)="cancel()">
           {{ cancelText }}
         </ion-button>
@@ -31,11 +56,13 @@
           {{ alternateText }}
         </ion-button>
         <ion-button
-          class="confirm-modal__btn confirm-modal__btn--primary"
+          class="confirm-modal__btn confirm-modal__btn--primary alala-inline-busy"
           [class.confirm-modal__btn--danger]="tone === 'danger'"
           fill="solid"
+          [disabled]="interactionLocked"
           (click)="confirm()">
-          {{ confirmText }}
+          <ion-spinner *ngIf="confirmBusy" name="crescent"></ion-spinner>
+          <span>{{ confirmBusy ? primaryBusyLabel : confirmText }}</span>
         </ion-button>
       </div>
     </div>

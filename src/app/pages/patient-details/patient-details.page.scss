@@ -10,11 +10,14 @@
 
   .container {
     max-width: 600px;
+    width: 100%;
     margin: 0 auto;
     padding: 20px;
     display: flex;
     flex-direction: column;
     gap: 30px;
+    box-sizing: border-box;
+    overflow-x: hidden;
   }
 
   .header-section {
@@ -75,7 +78,9 @@
 
         &:focus-within {
           --border-color: #667eea;
-          border: 2px solid #667eea;
+          border-width: 2px;
+          border-style: solid;
+          border-color: #667eea;
           box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
         }
 
@@ -167,8 +172,19 @@
           opacity: 0.6;
         }
 
+        &::part(native) {
+          display: inline-flex;
+          flex-direction: row;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+        }
+
         ion-spinner {
-          margin-right: 8px;
+          margin: 0;
+          width: 1.15em;
+          height: 1.15em;
+          flex-shrink: 0;
         }
       }
 

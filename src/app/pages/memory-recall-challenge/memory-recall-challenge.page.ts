@@ -540,6 +540,9 @@ export class MemoryRecallChallengePage implements OnDestroy, ViewWillEnter {
 
     // For Memory Recall: "correct answers" are the studied cards. "patient choice" is whether they selected it.
     const selectedSet = new Set(this.recallCards.filter(c => c.isSelected).map(c => c.emoji));
+    const missedCount = Math.max(0, this.studyCards.length - this.score);
+    const wrongPickedLabels = this.wrongPickedCards.map((src) => toLabel(src));
+
     const items = this.studyCards.map((emoji) => {
       const picked = selectedSet.has(emoji);
       return {
@@ -557,6 +560,8 @@ export class MemoryRecallChallengePage implements OnDestroy, ViewWillEnter {
       // Canonical fields used by statistics/progress pages
       totalQuestions: this.studyCards.length, // Study Set Size
       correctAnswers: this.score, // Correct Answers
+      missedCount,
+      wrongPickedLabels,
       skipped: 0, // wala tay skip mechanic ani
       totalTime: recallDurationSeconds, // Total Time = recall phase only
       delayedRecallPercent: this.recallPercent, // Delayed Recall %

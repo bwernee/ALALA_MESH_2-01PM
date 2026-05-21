@@ -83,6 +83,7 @@
         Cancel
       </ion-button>
       <ion-button class="big-btn alala-footer-actions__primary" expand="block" (click)="savePhoto()" [disabled]="isSaving">
+        <ion-spinner *ngIf="isSaving" name="crescent" slot="start"></ion-spinner>
         {{ isSaving ? 'Saving…' : 'Save' }}
       </ion-button>
     </footer>

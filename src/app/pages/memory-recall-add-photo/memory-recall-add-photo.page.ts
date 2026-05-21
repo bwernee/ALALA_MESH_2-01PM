@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { Router, ActivatedRoute } from '@angular/router';
 import { runAfterOverlayDismiss } from '../../utils/native-media-acquire.util';
-import { LoadingController, PopoverController, ViewWillEnter } from '@ionic/angular';
+import { PopoverController, ViewWillEnter } from '@ionic/angular';
 import { PatientDashboardMenuPopoverComponent } from '../patients-dashboard/patient-dashboard-menu-popover.component';
 import { FirebaseService } from '../../services/firebase.service';
 import { ConfirmService } from '../../services/confirm.service';
@@ -38,7 +38,6 @@ export class MemoryRecallAddPhotoPage implements ViewWillEnter {
     private firebaseService: FirebaseService,
     private mediaService: MediaService,
     private confirmService: ConfirmService,
-    private loadingCtrl: LoadingController,
     private popoverCtrl: PopoverController
   ) {}
 
@@ -293,15 +292,6 @@ export class MemoryRecallAddPhotoPage implements ViewWillEnter {
     return raw.length > 220 ? `${raw.slice(0, 217)}…` : raw;
   }
 
-  private async dismissLoadingSafe(loading: HTMLIonLoadingElement | null): Promise<void> {
-    if (!loading) return;
-    try {
-      await loading.dismiss();
-    } catch {
-      /* already dismissed */
-    }
-  }
-
   async savePhoto(): Promise<void> {
     if (this.isSaving) return;
 
@@ -322,12 +312,6 @@ export class MemoryRecallAddPhotoPage implements ViewWillEnter {
     const imageUrl = this.confirmedImageDataUrl;
     this.isSaving = true;
 
-    const loading = await this.loadingCtrl.create({
-      message: 'Saving your photo…',
-      backdropDismiss: false,
-    });
-    await loading.present();
-
     let newId: string | null = null;
     try {
       await this.firebaseService.waitForAuthInit(12000);
@@ -344,8 +328,6 @@ export class MemoryRecallAddPhotoPage implements ViewWillEnter {
       const totalCount = await this.countSavedPictures();
       const successBody = this.buildSaveSuccessMessage(totalCount);
 
-      await this.dismissLoadingSafe(loading);
-
       await this.confirmService.notify(successBody, 'Saved', {
         afterDismiss: () => {
           void this.router.navigate(['/memory-recall-personal'], {
@@ -356,12 +338,10 @@ export class MemoryRecallAddPhotoPage implements ViewWillEnter {
       });
     } catch (e) {
       console.error('savePhoto', e);
-      await this.dismissLoadingSafe(loading);
       const raw =
         e instanceof Error ? e.message : 'Could not save. Please check your connection and try again.';
       await this.confirmService.notify(this.userFacingSaveError(raw), 'Could not save');
     } finally {
-      await this.dismissLoadingSafe(loading);
       this.isSaving = false;
     }
   }

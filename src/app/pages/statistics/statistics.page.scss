@@ -1,6 +1,19 @@
 /* Reuse Progress page styling for statistics */
 @import '../progress/progress.page.scss';
 
+/* Statistics scrolls; Progress hub no-scroll is scoped to :has(.progress-hub) in progress.page.scss */
+.progress-screen.statistics-screen.lavender-content:not(:has(.progress-hub)) {
+  --overflow: auto;
+}
+
+.progress-screen.statistics-screen.lavender-content:not(:has(.progress-hub))::part(scroll) {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: block;
+  height: auto;
+  min-height: 100%;
+}
+
 .statistics-screen {
   /* Prevent flex children from forcing page wider than viewport (clips tab strip). */
   .lavender-container.app-container {

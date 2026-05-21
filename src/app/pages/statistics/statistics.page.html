@@ -269,29 +269,19 @@
           </div>
         </div>
 
-        <!-- Memory Recall metrics -->
+        <!-- Memory Recall metrics (3 key stats) -->
         <div class="stats-grid stats-grid--metrics" *ngIf="selectedGameTab === 'memory-recall'">
           <div class="stat-card record">
             <div class="stat-icon">
               <ion-icon name="ribbon-outline"></ion-icon>
             </div>
             <div class="stat-content stat-content--record">
-              <h3 class="stat-record-fraction" aria-label="Correct answers out of study set size">
+              <h3 class="stat-record-fraction" aria-label="Correct answers out of study items in period">
                 <span class="stat-record-num">{{ memoryRecallDisplay.correctAnswers }}</span>
                 <span class="stat-record-sep" aria-hidden="true">/</span>
                 <span class="stat-record-den">{{ memoryRecallDisplay.totalQuestions }}</span>
               </h3>
-              <p>Correct Answers</p>
-            </div>
-          </div>
-
-          <div class="stat-card time">
-            <div class="stat-icon">
-              <ion-icon name="time-outline"></ion-icon>
-            </div>
-            <div class="stat-content">
-              <h3>{{ formatSeconds(memoryRecallDisplay.totalTimeSeconds) }}</h3>
-              <p>Recall Time Average</p>
+              <p>Correct (period)</p>
             </div>
           </div>
 
@@ -302,6 +292,16 @@
             <div class="stat-content">
               <h3>{{ memoryRecallDisplay.falseSelections }}</h3>
               <p>False Selections</p>
+            </div>
+          </div>
+
+          <div class="stat-card time">
+            <div class="stat-icon">
+              <ion-icon name="time-outline"></ion-icon>
+            </div>
+            <div class="stat-content">
+              <h3>{{ formatSeconds(memoryRecallDisplay.totalTimeSeconds) }}</h3>
+              <p>Avg Recall Time (per round)</p>
             </div>
           </div>
         </div>

@@ -282,7 +282,7 @@ export class CustomCategoryPage implements OnInit, OnDestroy {
     if (!ok) return;
 
     try {
-      await withDeletingSpinner(this.loadingCtrl, async () => {
+      await withDeletingSpinner(this.confirmService, async () => {
         await this.firebaseService.deleteCustomCategory(this.id);
         await this.firebaseService.deleteCustomCategoryFlashcards(this.id);
 
@@ -321,7 +321,7 @@ export class CustomCategoryPage implements OnInit, OnDestroy {
     const categoryId = this.id;
 
     try {
-      await withDeletingSpinner(this.loadingCtrl, async () => {
+      await withDeletingSpinner(this.confirmService, async () => {
         if (this.currentCard?.id) {
           await this.firebaseService.deleteFlashcard(this.currentCard.id, 'custom-category');
         }
@@ -657,7 +657,7 @@ export class CustomCategoryPage implements OnInit, OnDestroy {
     if (!ok) return;
 
     try {
-      await withSavingSpinner(this.loadingCtrl, async () => {
+      await withSavingSpinner(this.confirmService, async () => {
         await this.firebaseService.updateStructuredFlashcard(
           this.currentCard!.id,
           'custom-category',

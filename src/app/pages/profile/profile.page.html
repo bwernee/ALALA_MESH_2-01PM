@@ -231,9 +231,10 @@
         </div>
 
         <div class="form-actions-row" *ngIf="isEditingPatient && !isPatientMode">
-          <ion-button size="small" class="form-action-btn primary" (click)="saveEditedPatient()" [disabled]="isSavingPatient">
+          <ion-button size="small" class="form-action-btn primary alala-inline-busy" (click)="saveEditedPatient()" [disabled]="isSavingPatient">
             <ion-spinner *ngIf="isSavingPatient" name="crescent"></ion-spinner>
             <span *ngIf="!isSavingPatient">Save</span>
+            <span *ngIf="isSavingPatient">Saving…</span>
           </ion-button>
           <ion-button size="small" class="form-action-btn" fill="outline" (click)="cancelEditPatient()" [disabled]="isSavingPatient">
             Cancel

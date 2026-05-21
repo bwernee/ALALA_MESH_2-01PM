@@ -133,6 +133,7 @@ export function buildGameCategoryStatsRows(sessions: any[]): any[] {
       recordCorrect: 0,
       recordTotal: 0,
       falseSelections: 0,
+      missedTotal: 0,
       recallPhaseTime: 0,
       delayedRecallPercent: 0,
     },
@@ -147,6 +148,7 @@ export function buildGameCategoryStatsRows(sessions: any[]): any[] {
       recordCorrect: 0,
       recordTotal: 0,
       falseSelections: 0,
+      missedTotal: 0,
       recallPhaseTime: 0,
       delayedRecallPercent: 0,
     },
@@ -235,6 +237,7 @@ export function buildGameCategoryStatsRows(sessions: any[]): any[] {
       row.recordCorrect = 0;
       row.recordTotal = 0;
       row.falseSelections = 0;
+      row.missedTotal = 0;
       row.recallPhaseTime = 0;
       row.delayedRecallPercent = 0;
       return;
@@ -244,11 +247,18 @@ export function buildGameCategoryStatsRows(sessions: any[]): any[] {
     let totalCorrect = 0;
     let totalTime = 0;
     let totalFalseSelections = 0;
+    let totalMissed = 0;
     sArr.forEach((s) => {
       totalQuestions += s.totalQuestions || 0;
       totalCorrect += s.correctAnswers || 0;
       totalTime += s.totalTime || 0;
       totalFalseSelections += s.falseSelections || 0;
+      const missedStored = s.missedCount;
+      if (Number.isFinite(missedStored) && missedStored >= 0) {
+        totalMissed += missedStored;
+      } else {
+        totalMissed += Math.max(0, (s.totalQuestions || 0) - (s.correctAnswers || 0));
+      }
     });
 
     row.correctResponses = totalCorrect;
@@ -260,6 +270,7 @@ export function buildGameCategoryStatsRows(sessions: any[]): any[] {
     row.recordCorrect = totalCorrect;
     row.recordTotal = totalQuestions;
     row.falseSelections = totalFalseSelections;
+    row.missedTotal = totalMissed;
     row.recallPhaseTime = Number((totalTime / Math.max(1, sArr.length)).toFixed(1));
     row.delayedRecallPercent = totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
   };

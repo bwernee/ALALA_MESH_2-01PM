@@ -1,42 +1,19 @@
-import { LoadingController } from '@ionic/angular';
-
-async function withBlockingSpinner<T>(
-  loadingCtrl: LoadingController,
-  work: () => Promise<T>,
-  message: string
-): Promise<T> {
-  const loading = await loadingCtrl.create({
-    message,
-    spinner: 'crescent',
-    cssClass: 'alala-app-loading',
-    backdropDismiss: false,
-  });
-  await loading.present();
-  try {
-    return await work();
-  } finally {
-    try {
-      await loading.dismiss();
-    } catch {
-      /* ignore */
-    }
-  }
-}
-
-/** Show a blocking “Deleting…” overlay while async delete work runs; always dismisses in `finally`. */
+/**
+ * Runs async save/delete work without a blocking ion-loading modal.
+ * Callers should show inline or button spinners (isSaving, isDeleting, etc.).
+ */
 export async function withDeletingSpinner<T>(
-  loadingCtrl: LoadingController,
+  _loadingCtrl: unknown,
   work: () => Promise<T>,
-  message = 'Deleting…'
+  _message = 'Deleting…'
 ): Promise<T> {
-  return withBlockingSpinner(loadingCtrl, work, message);
+  return work();
 }
 
-/** Show a blocking “Saving…” overlay while async save/edit work runs. */
 export async function withSavingSpinner<T>(
-  loadingCtrl: LoadingController,
+  _loadingCtrl: unknown,
   work: () => Promise<T>,
-  message = 'Saving…'
+  _message = 'Saving…'
 ): Promise<T> {
-  return withBlockingSpinner(loadingCtrl, work, message);
+  return work();
 }

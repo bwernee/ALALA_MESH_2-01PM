@@ -1,0 +1,46 @@
+<div class="edit-image-section">
+  <div class="image-preview">
+    <img [src]="imageUrl" alt="Preview" *ngIf="imageUrl" />
+    <div class="no-image" *ngIf="!imageUrl">
+      <ion-icon name="image-outline"></ion-icon>
+    </div>
+  </div>
+
+  <div class="edit-photo-actions">
+    <ion-button
+      expand="block"
+      fill="outline"
+      class="edit-photo-btn"
+      (click)="openPhotoSourceMenu($event)">
+      <ion-icon slot="start" name="image"></ion-icon>
+      Change Photo
+    </ion-button>
+  </div>
+</div>
+
+<ion-modal
+  [isOpen]="isImageConfirmOpen"
+  cssClass="image-confirm-modal"
+  [backdropDismiss]="true"
+  (didDismiss)="cancelPendingImage()">
+  <ng-template>
+    <div class="image-confirm-sheet">
+      <ion-card class="image-confirm-card">
+        <div class="image-confirm-preview" *ngIf="pendingImage">
+          <img [src]="pendingImage" alt="Selected image preview" />
+        </div>
+
+        <div class="image-confirm-text">Use this image for your flashcard?</div>
+
+        <div class="image-confirm-actions">
+          <ion-button fill="outline" class="btn-cancel" (click)="cancelPendingImage()">
+            Cancel
+          </ion-button>
+          <ion-button class="btn-confirm" (click)="confirmPendingImage()">
+            Confirm
+          </ion-button>
+        </div>
+      </ion-card>
+    </div>
+  </ng-template>
+</ion-modal>

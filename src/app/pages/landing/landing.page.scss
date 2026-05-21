@@ -6,6 +6,38 @@
   --background: transparent;
 }
 
+.landing-session-restore {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: linear-gradient(180deg, #faf6ef 0%, #f3ecff 100%);
+  padding: 24px;
+
+  ion-spinner {
+    width: 40px;
+    height: 40px;
+    color: var(--app-primary);
+  }
+
+  p {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--app-primary);
+    text-align: center;
+  }
+}
+
+.landing-hero--hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .landing-hero {
   position: relative;
   min-height: 100%;

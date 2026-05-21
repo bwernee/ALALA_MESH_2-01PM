@@ -131,7 +131,7 @@ export class MemoryCategoriesPage implements OnInit, OnDestroy {
     };
 
     try {
-      await withSavingSpinner(this.loadingCtrl, async () => {
+      await withSavingSpinner(this.confirmService, async () => {
         await this.firebaseService.saveCustomCategory(category);
         this.userCategories = [...this.userCategories.filter((c) => c.id !== category.id), category];
         this.persistCategories();
@@ -218,7 +218,7 @@ export class MemoryCategoriesPage implements OnInit, OnDestroy {
     };
 
     try {
-      await withSavingSpinner(this.loadingCtrl, async () => {
+      await withSavingSpinner(this.confirmService, async () => {
         await this.firebaseService.saveCustomCategory(updatedCategory);
         this.userCategories[categoryIndex] = updatedCategory;
         this.persistCategories();
@@ -247,7 +247,7 @@ export class MemoryCategoriesPage implements OnInit, OnDestroy {
     if (!ok) return;
 
     try {
-      await withDeletingSpinner(this.loadingCtrl, async () => {
+      await withDeletingSpinner(this.confirmService, async () => {
         await this.firebaseService.deleteCustomCategory(cat.id);
         await this.firebaseService.deleteCustomCategoryFlashcards(cat.id);
 

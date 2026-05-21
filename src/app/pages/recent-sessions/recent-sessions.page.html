@@ -10,7 +10,7 @@
       </div>
       <div gh-center>
         <div class="app-header__body">
-          <h1 class="app-header__title">Recent Sessions</h1>
+          <h1 class="app-header__title">Session History</h1>
           <p class="app-header__subtitle">Games you played lately</p>
         </div>
       </div>
@@ -43,15 +43,20 @@
             </span>
           </div>
           <div class="session-meta">
-            <ng-container *ngIf="isMemoryFlipSession(session); else defaultSessionMeta">
+            <ng-container *ngIf="isMemoryFlipSession(session); else sessionMetaRecallOrDefault">
               Avg Time/Pair: {{ formatSeconds(session.avgTimePerPairSeconds, 1) }} •
               {{ memoryFlipMatchedPairs(session) }} pairs •
               {{ memoryFlipTotalMoves(session) }} moves
             </ng-container>
-            <ng-template #defaultSessionMeta>
-              Avg Time/Pair: {{ formatSeconds(session.avgTimePerPairSeconds, 1) }} •
-              {{ session.correctAnswers || 0 }}/{{ session.totalQuestions || 0 }} correct •
-              {{ (session.skippedCards ?? session.skipped ?? 0) }} skipped
+            <ng-template #sessionMetaRecallOrDefault>
+              <ng-container *ngIf="isMemoryRecallSession(session); else defaultSessionMeta">
+                {{ memoryRecallListMeta(session) }}
+              </ng-container>
+              <ng-template #defaultSessionMeta>
+                Avg Time/Pair: {{ formatSeconds(session.avgTimePerPairSeconds, 1) }} •
+                {{ session.correctAnswers || 0 }}/{{ session.totalQuestions || 0 }} correct •
+                {{ (session.skippedCards ?? session.skipped ?? 0) }} skipped
+              </ng-template>
             </ng-template>
           </div>
         </div>
@@ -115,21 +120,26 @@
                 </span>
               </div>
               <div class="session-meta">
-                <ng-container *ngIf="isMemoryFlipSession(selectedSession); else defaultModalMeta">
+                <ng-container *ngIf="isMemoryFlipSession(selectedSession); else modalMetaRecallOrDefault">
                   Avg Time/Pair: {{ formatSeconds(selectedSession.avgTimePerPairSeconds, 1) }} •
                   {{ memoryFlipMatchedPairs(selectedSession) }} pairs •
                   {{ memoryFlipTotalMoves(selectedSession) }} moves
                 </ng-container>
-                <ng-template #defaultModalMeta>
-                  Avg Time/Pair: {{ formatSeconds(selectedSession.avgTimePerPairSeconds, 1) }} •
-                  {{ selectedSession.correctAnswers || 0 }}/{{ selectedSession.totalQuestions || 0 }} correct •
-                  {{ (selectedSession.skippedCards ?? selectedSession.skipped ?? 0) }} skipped
+                <ng-template #modalMetaRecallOrDefault>
+                  <ng-container *ngIf="isMemoryRecallSession(selectedSession); else defaultModalMeta">
+                    {{ memoryRecallListMeta(selectedSession) }}
+                  </ng-container>
+                  <ng-template #defaultModalMeta>
+                    Avg Time/Pair: {{ formatSeconds(selectedSession.avgTimePerPairSeconds, 1) }} •
+                    {{ selectedSession.correctAnswers || 0 }}/{{ selectedSession.totalQuestions || 0 }} correct •
+                    {{ (selectedSession.skippedCards ?? selectedSession.skipped ?? 0) }} skipped
+                  </ng-template>
                 </ng-template>
               </div>
             </div>
           </div>
 
-          <ng-container *ngIf="isMemoryFlipSession(selectedSession); else sessionAnswersBlock">
+          <ng-container *ngIf="isMemoryFlipSession(selectedSession); else sessionRecallOrAnswersBlock">
             <div class="section-header-text session-details-modal__subhead">
               <h2>Game stats</h2>
               <p>Memory Flip round summary</p>
@@ -158,7 +168,40 @@
             </div>
           </ng-container>
 
-          <ng-template #sessionAnswersBlock>
+          <ng-template #sessionRecallOrAnswersBlock>
+            <ng-container *ngIf="isMemoryRecallSession(selectedSession); else sessionAnswersBlock">
+              <div class="section-header-text session-details-modal__subhead">
+                <h2>Study cards</h2>
+                <p>Selected vs missed</p>
+              </div>
+
+              <div *ngIf="!hasSessionItemDetails(selectedSession)" class="no-sessions-message no-sessions-message--compact">
+                <ion-icon name="information-circle-outline"></ion-icon>
+                <h3>Details not available</h3>
+                <p>This run has no per-card breakdown. New games save each study card here.</p>
+              </div>
+
+              <div class="session-list session-list--modal" *ngIf="hasSessionItemDetails(selectedSession)">
+                <div class="session-answer-row" *ngFor="let item of selectedSession.items">
+                  <div class="session-answer-row__main">
+                    <p class="session-answer-row__label">{{ item.correctAnswer || 'None' }}</p>
+                    <p class="session-answer-row__meta">
+                      {{ item.isCorrect ? 'Selected during recall' : 'Not selected' }}
+                    </p>
+                  </div>
+                  <div class="session-answer-row__aside">
+                    <span
+                      class="session-answer-row__badge accuracy-badge"
+                      [class.excellent]="item.isCorrect"
+                      [class.fair]="!item.isCorrect">
+                      {{ memoryRecallStudyItemBadge(item) }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </ng-container>
+
+            <ng-template #sessionAnswersBlock>
             <div class="section-header-text session-details-modal__subhead">
               <h2>Answers</h2>
               <p>Time and answer per card</p>
@@ -187,15 +230,10 @@
                     [class.fair]="!item.isCorrect && !item.selectedAnswer">
                     {{ item.isCorrect ? 'Correct' : (item.selectedAnswer ? 'Wrong' : 'Skipped') }}
                   </span>
-                  <span
-                    class="session-answer-row__icon"
-                    [class.session-answer-row__icon--wrong]="!item.isCorrect"
-                    aria-hidden="true">
-                    <ion-icon [name]="item.isCorrect ? 'checkmark-circle-outline' : 'close-circle-outline'"></ion-icon>
-                  </span>
                 </div>
               </div>
             </div>
+            </ng-template>
           </ng-template>
       </div>
     </div>

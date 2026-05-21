@@ -119,6 +119,7 @@ export class VideoMemoriesPage implements OnInit, AfterViewInit, OnDestroy {
   /** Persists through async duration check (pendingVideoSource may be cleared earlier). */
   private videoAcquireSource: 'camera' | 'upload' | null = null;
   uploadInProgress = false;
+  isCheckingVideo = false;
   
   /** Listener for patient mode changes */
   private patientModeListener?: (e: any) => void;
@@ -271,10 +272,12 @@ export class VideoMemoriesPage implements OnInit, AfterViewInit, OnDestroy {
   ) {}
 
   get visibleVideos(): VideoView[] {
+    if (this.isPatientMode) return this.videos;
     return this.videos.slice(0, this.visibleVideoCount);
   }
 
   get showVideosListToggle(): boolean {
+    if (this.isPatientMode) return false;
     return this.videos.length > this.videosPageSize;
   }
 
@@ -1028,11 +1031,8 @@ export class VideoMemoriesPage implements OnInit, AfterViewInit, OnDestroy {
   private async onVideoFileReady(file: File): Promise<boolean> {
     if (this.uploadInProgress) return false;
 
-    const loader = await this.loadingCtrl.create({
-      message: 'Checking video…',
-      backdropDismiss: false,
-    });
-    await loader.present();
+    this.isCheckingVideo = true;
+    this.cdr.markForCheck();
 
     try {
       const ok = await this.validateVideoFile(file);
@@ -1055,11 +1055,8 @@ export class VideoMemoriesPage implements OnInit, AfterViewInit, OnDestroy {
       });
       return true;
     } finally {
-      try {
-        await loader.dismiss();
-      } catch {
-        /* ignore */
-      }
+      this.isCheckingVideo = false;
+      this.cdr.markForCheck();
     }
   }
 
@@ -1358,7 +1355,17 @@ export class VideoMemoriesPage implements OnInit, AfterViewInit, OnDestroy {
     requestAnimationFrame(() => this.pauseActiveReel());
   }
 
+  private reelsScrollRaf = 0;
+
   onReelsFeedScroll(): void {
+    if (!this.showReels || this.reelsScrollRaf) return;
+    this.reelsScrollRaf = requestAnimationFrame(() => {
+      this.reelsScrollRaf = 0;
+      this.applyReelsScrollIndex();
+    });
+  }
+
+  private applyReelsScrollIndex(): void {
     if (!this.showReels) return;
     const feed = this.reelsFeedRef?.nativeElement;
     if (!feed) return;

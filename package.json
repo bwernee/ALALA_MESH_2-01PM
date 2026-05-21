@@ -13,10 +13,12 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "lint": "ng lint",
-    "sync:android": "npx cap sync android",
-    "open:android": "npx cap open android",
+    "sync:android": "node ./node_modules/@capacitor/cli/bin/capacitor sync android",
+    "open:android": "node ./node_modules/@capacitor/cli/bin/capacitor open android",
     "android:prep": "npm run build && npm run sync:android",
-    "android:prep:dev": "npm run build:dev && npm run sync:android"
+    "android:prep:dev": "npm run build:dev && npm run sync:android",
+    "adroid:prep": "npm run android:prep",
+    "firebase:disable-enumeration": "node functions/scripts/disable-email-enumeration.js"
   },
   "private": true,
   "dependencies": {

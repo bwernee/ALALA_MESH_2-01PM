@@ -3,7 +3,7 @@ import { extractFlashcardAudioFilename } from '../utils/flashcard-audio.util';
 import { cacheFlashcardAudioForCard } from '../utils/flashcard-audio-cache';
 import { withTimeout } from '../utils/async-timeout.util';
 import { Component, ViewChild, ElementRef, ChangeDetectorRef, OnInit, OnDestroy } from '@angular/core';
-import { Platform, ModalController, NavController, AlertController, LoadingController, PopoverController, ViewWillEnter } from '@ionic/angular';
+import { Platform, ModalController, NavController, AlertController, PopoverController, ViewWillEnter } from '@ionic/angular';
 import { PatientDashboardMenuPopoverComponent } from '../pages/patients-dashboard/patient-dashboard-menu-popover.component';
 import { runAfterOverlayDismiss } from '../utils/native-media-acquire.util';
 import { ConfirmService } from '../services/confirm.service';
@@ -110,8 +110,8 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
   audioDuration: number = 0;
 
   isSaving = false;
+  isSavingAudio = false;
   audioUploading = false;
-  private activeLoading?: HTMLIonLoadingElement;
 
   @ViewChild('audioPlayer', { static: false }) audioPlayer!: ElementRef<HTMLAudioElement>;
 
@@ -126,7 +126,6 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
     private firebaseService: FirebaseService,
     private alertCtrl: AlertController,
     private confirmService: ConfirmService,
-    private loadingCtrl: LoadingController,
     private popoverCtrl: PopoverController
   ) {}
 
@@ -268,13 +267,11 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
 
   ngOnDestroy() {
     try { clearInterval(this.recordingInterval); } catch {}
-    void this.dismissSavingLoading();
     this.isSaving = false;
     this.stopPreviewAudio();
   }
 
   ionViewWillLeave() {
-    void this.dismissSavingLoading();
     this.stopPreviewAudio();
     if (this.isRecording) {
       void this.cancelActiveRecording();
@@ -520,23 +517,29 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
     try {
       const dataUrl = await this.mediaService.takePhoto();
       await this.handleNewImageCandidate(dataUrl);
-      console.log(' Photo taken successfully (pending confirm)');
-    }
-    catch (e) { 
-      console.error(' Photo capture failed:', e); 
-      alert('Failed to take a photo. Please try again.'); 
+    } catch (e) {
+      if (this.mediaService.isUserCancelledMediaError(e)) {
+        this.cancelPendingImage();
+        return;
+      }
+      console.error('Photo capture failed:', e);
+      this.cancelPendingImage();
+      await this.showAlert('Camera', 'Failed to take a photo. Please try again.');
     }
   }
   async selectImage() {
     if (await this.maybePromptToStopRecording('select an image')) return;
     try {
-      const dataUrl = await this.mediaService.chooseFromGallery(); 
+      const dataUrl = await this.mediaService.chooseFromGallery();
       await this.handleNewImageCandidate(dataUrl);
-      console.log(' Image selected successfully (pending confirm)');
-    }
-    catch (e) { 
-      console.error(' Image selection failed:', e); 
-      alert('Failed to select image. Please try again.'); 
+    } catch (e) {
+      if (this.mediaService.isUserCancelledMediaError(e)) {
+        this.cancelPendingImage();
+        return;
+      }
+      console.error('Image selection failed:', e);
+      this.cancelPendingImage();
+      await this.showAlert('Gallery', 'Failed to select image. Please try again.');
     }
   }
 
@@ -774,11 +777,8 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
   private async stopRecordingAndSave(): Promise<void> {
     if (!this.isRecording) return;
 
-    const loader = await this.loadingCtrl.create({
-      message: 'Saving audio…',
-      backdropDismiss: false,
-    });
-    await loader.present();
+    this.isSavingAudio = true;
+    this.cdr.markForCheck();
 
     try {
       try {
@@ -843,11 +843,8 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
         "Couldn't save"
       );
     } finally {
-      try {
-        await loader.dismiss();
-      } catch {
-        /* ignore */
-      }
+      this.isSavingAudio = false;
+      this.cdr.markForCheck();
     }
   }
 
@@ -1562,7 +1559,6 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
 
     this.isSaving = true;
     try {
-      await this.presentSavingLoading(this.isEditMode ? 'Updating picture...' : 'Saving picture...');
 
       let imageSrc: string | null = null;
       if (this.image) {
@@ -1617,8 +1613,8 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
       const rawMessage = error instanceof Error ? error.message : 'Unknown error occurred';
       await this.presentErrorToast(`Failed to save: ${rawMessage}`);
     } finally {
-      await this.dismissSavingLoading();
       this.isSaving = false;
+      this.cdr.markForCheck();
     }
   }
 
@@ -1660,8 +1656,6 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
     const AUDIO_PROCESS_MS = 120_000;
 
     try {
-      await this.presentSavingLoading();
-
       let imageSrc: string | null = null;
       if (this.image) {
         console.log(' Processing image...');
@@ -1740,8 +1734,6 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
         console.log(' Flashcard saved to Firebase with ID:', cardId);
       }
 
-      await this.dismissSavingLoading();
-
       try {
         await this.saveToLocalStorage(imageSrc, audioSrc, cardId);
       } catch (err) {
@@ -1788,8 +1780,8 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
         );
       }
     } finally {
-      await this.dismissSavingLoading();
       this.isSaving = false;
+      this.cdr.markForCheck();
     }
   }
 
@@ -1816,26 +1808,6 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
     await this.presentToast(message, 'danger');
   }
 
-  private async presentSavingLoading(message = 'Saving flashcard...'): Promise<void> {
-    try {
-      await this.dismissSavingLoading();
-      this.activeLoading = await this.loadingCtrl.create({
-        message,
-        spinner: 'crescent',
-        backdropDismiss: false,
-      });
-      await this.activeLoading.present();
-    } catch {}
-  }
-
-  private async dismissSavingLoading(): Promise<void> {
-    try {
-      const el = this.activeLoading;
-      this.activeLoading = undefined;
-      await el?.dismiss();
-    } catch {}
-  }
-
   private async presentFlashcardSavedModal(): Promise<boolean> {
     try {
       const modal = await this.modalCtrl.create({
@@ -1849,6 +1821,7 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
             : 'Flashcard saved successfully.',
           confirmText: 'OK',
           showDismiss: false,
+          showClose: true,
           tone: 'default',
         },
       });

@@ -1577,12 +1577,12 @@
 .icon-btn ion-icon { font-size: 20px; }
 
 
-.progress-screen {
+.progress-screen:not(.lavender-content) {
   padding-bottom: 148px;
 }
 
 @media (max-width: 480px) {
-  .progress-screen {
+  .progress-screen:not(.lavender-content) {
     padding-bottom: 152px;
   }
   
@@ -1743,10 +1743,6 @@
 }
 
 /* Progress hub: match app shell width rhythm (lavender-container is global; avoid double horizontal padding). */
-.progress-screen.lavender-content {
-  --overflow: scroll !important;
-}
-
 .progress-screen .lavender-container.app-container {
   gap: clamp(12px, 3vw, 18px) !important;
 }
@@ -1755,4 +1751,231 @@
   padding-inline: 0;
   margin-top: clamp(4px, 1.5vw, 10px);
   gap: clamp(16px, 4vw, 22px);
+}
+
+/* Progress hub only (not Statistics / other pages that import this file) */
+.progress-screen.lavender-content:has(.progress-hub) {
+  --overflow: hidden !important;
+  --padding-bottom: 0;
+  --padding-top: 0;
+}
+
+.progress-screen.lavender-content:has(.progress-hub)::part(scroll) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 100%;
+  overflow: hidden;
+}
+
+.progress-screen .progress-hub {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.progress-screen .lavender-container.progress-hub {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  padding-top: 2px !important;
+  padding-inline: clamp(4px, 1.5vw, 8px) !important;
+  padding-bottom: max(100px, calc(92px + env(safe-area-inset-bottom, 0px))) !important;
+  max-width: 100%;
+  width: 100%;
+  gap: 6px !important;
+  justify-content: flex-start;
+}
+
+.progress-screen .lavender-container.progress-hub > app-global-header {
+  flex-shrink: 0;
+  margin-bottom: 0;
+}
+
+.progress-hub__loading {
+  flex: 1;
+  min-height: 120px;
+}
+
+.progress-hub__cards.cards-container {
+  flex: 1 1 auto;
+  display: grid !important;
+  flex-direction: unset !important;
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 12px !important;
+  margin: 0 auto !important;
+  padding: clamp(8px, 2vh, 16px) 0 clamp(12px, 3vh, 24px) !important;
+  min-height: 0;
+  max-width: min(640px, 100%);
+  overflow: hidden;
+  align-content: center;
+  justify-content: center;
+  place-items: stretch;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Override legacy 220px min-height on hub cards */
+.progress-screen .statistics-card.progress-hub-card,
+.progress-screen .category-performance-card.progress-hub-card,
+.progress-screen .recent-sessions-card.progress-hub-card {
+  min-height: 0 !important;
+  max-height: 100%;
+  height: 100%;
+  border-radius: 18px;
+  overflow: hidden;
+
+  &:hover,
+  &:focus-visible {
+    transform: none !important;
+    border-color: rgba(var(--app-primary-rgb), 0.1) !important;
+    box-shadow: 0 8px 24px rgba(var(--app-primary-rgb), 0.12) !important;
+  }
+
+  &:hover::before {
+    opacity: 0 !important;
+  }
+
+  &:hover .card-glow {
+    opacity: 0 !important;
+  }
+
+  &:hover .play-button {
+    transform: none !important;
+    box-shadow: 0 4px 14px rgba(var(--app-primary-rgb), 0.28) !important;
+    background: linear-gradient(135deg, var(--app-primary), var(--app-primary)) !important;
+  }
+
+  .card-content {
+    padding: 8px 16px 8px !important;
+    justify-content: center !important;
+    align-items: center;
+    text-align: center;
+    gap: 4px;
+    height: 100%;
+    max-height: 100%;
+    box-sizing: border-box;
+    min-height: 0;
+  }
+
+  h3 {
+    margin: 0 !important;
+    font-size: 19px !important;
+    line-height: 1.08;
+    letter-spacing: -0.01em;
+    max-width: 100%;
+  }
+
+  p {
+    margin: 0 !important;
+    font-size: 13px !important;
+    line-height: 1.2;
+    color: #6b7280;
+    max-width: 92%;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .statistics-icon,
+  .category-performance-icon,
+  .recent-sessions-icon {
+    margin: 0 !important;
+    font-size: 34px !important;
+    line-height: 1;
+    flex-shrink: 0;
+
+    ion-icon {
+      font-size: 34px !important;
+    }
+  }
+
+  .play-button {
+    margin-top: 2px !important;
+    padding: 10px 22px !important;
+    font-size: 14px !important;
+    min-width: 0;
+    width: min(100%, 280px);
+    max-width: 280px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    line-height: 1.05;
+    letter-spacing: 0.01em;
+
+    ion-icon {
+      font-size: 17px !important;
+    }
+  }
+}
+
+@media (max-width: 480px) {
+  .progress-screen .lavender-container.progress-hub {
+    padding-top: 2px !important;
+    padding-bottom: max(84px, calc(68px + env(safe-area-inset-bottom, 0px))) !important;
+  }
+
+  .progress-hub__cards {
+    gap: 6px !important;
+    margin-top: 0 !important;
+  }
+
+  .progress-screen .statistics-card.progress-hub-card,
+  .progress-screen .category-performance-card.progress-hub-card,
+  .progress-screen .recent-sessions-card.progress-hub-card {
+    border-radius: 16px;
+
+    .card-content {
+      padding: 10px 12px 8px !important;
+    }
+
+    h3 {
+      font-size: 16px !important;
+    }
+
+    p {
+      font-size: 11px !important;
+      line-height: 1.15;
+    }
+
+    .statistics-icon,
+    .category-performance-icon,
+    .recent-sessions-icon {
+      font-size: 32px !important;
+
+      ion-icon {
+        font-size: 32px !important;
+      }
+    }
+
+    .play-button {
+      padding: 9px 16px !important;
+      font-size: 12px !important;
+      max-width: 200px;
+    }
+  }
+}
+
+@media (max-height: 700px) {
+  .progress-hub__cards {
+    gap: 6px !important;
+  }
+
+  .progress-screen .statistics-card.progress-hub-card .card-content,
+  .progress-screen .category-performance-card.progress-hub-card .card-content,
+  .progress-screen .recent-sessions-card.progress-hub-card .card-content {
+    padding: 6px 10px 8px !important;
+  }
+
+  .progress-screen .statistics-card.progress-hub-card .statistics-icon ion-icon,
+  .progress-screen .category-performance-card.progress-hub-card .category-performance-icon ion-icon,
+  .progress-screen .recent-sessions-card.progress-hub-card .recent-sessions-icon ion-icon {
+    font-size: 24px !important;
+  }
 }

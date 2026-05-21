@@ -46,6 +46,10 @@ export type PatientDashboardMenuAction =
         <ion-item button detail="false" class="patient-dash-menu-list__pill" (click)="pick('edit')">Edit patient info</ion-item>
         <ion-item button detail="false" lines="none" class="patient-dash-menu-list__pill patient-dash-menu-list__muted" (click)="pick('cancel')">Cancel</ion-item>
       </ng-container>
+      <ng-container *ngIf="variant === 'account'">
+        <ion-item button detail="false" class="patient-dash-menu-list__pill" (click)="pick('edit')">Edit profile</ion-item>
+        <ion-item button detail="false" lines="none" class="patient-dash-menu-list__pill patient-dash-menu-list__muted" (click)="pick('cancel')">Cancel</ion-item>
+      </ng-container>
       <ng-container *ngIf="variant === 'photo'">
         <ion-item button detail="false" class="patient-dash-menu-list__pill" (click)="pick('camera')">Use camera</ion-item>
         <ion-item *ngIf="!hasPhoto" button detail="false" class="patient-dash-menu-list__pill" (click)="pick('upload')">Upload photo</ion-item>
@@ -100,7 +104,7 @@ export type PatientDashboardMenuAction =
   ]
 })
 export class PatientDashboardMenuPopoverComponent {
-  @Input() variant: 'row' | 'photo' | 'photoSimple' | 'photoPick' | 'profile' = 'row';
+  @Input() variant: 'row' | 'photo' | 'photoSimple' | 'photoPick' | 'profile' | 'account' = 'row';
   @Input() hasPhoto = false;
   @Input() showInviteTrustedMember = false;
   @Input() showDeletePatientAccount = false;

@@ -1,6 +1,6 @@
 import { ChangeDetectorRef, Component, HostListener } from '@angular/core';
 import { Router, ActivatedRoute } from '@angular/router';
-import { LoadingController, ViewWillEnter, ViewWillLeave } from '@ionic/angular';
+import { ViewWillEnter, ViewWillLeave } from '@ionic/angular';
 import { ConfirmService } from '../../services/confirm.service';
 import { FirebaseService } from '../../services/firebase.service';
 import { MemoryRecallPersonalSessionService } from '../../services/memory-recall-personal-session.service';
@@ -36,6 +36,7 @@ export class MemoryRecallPersonalPage implements ViewWillEnter, ViewWillLeave {
 
   readonly maxUploads = MAX_UPLOADS;
   readonly minForGame = MIN_SELECTED_FOR_GAME;
+  isDeletingPictures = false;
 
   constructor(
     private router: Router,
@@ -43,7 +44,6 @@ export class MemoryRecallPersonalPage implements ViewWillEnter, ViewWillLeave {
     private firebaseService: FirebaseService,
     private confirmService: ConfirmService,
     private sessionService: MemoryRecallPersonalSessionService,
-    private loadingCtrl: LoadingController,
     private cdr: ChangeDetectorRef
   ) {}
 
@@ -321,8 +321,9 @@ export class MemoryRecallPersonalPage implements ViewWillEnter, ViewWillLeave {
   }
 
   private async performDeleteIds(ids: string[]): Promise<void> {
-    const loading = await this.loadingCtrl.create({ message: 'Removing…' });
-    await loading.present();
+    if (this.isDeletingPictures) return;
+    this.isDeletingPictures = true;
+    this.cdr.markForCheck();
     try {
       for (const id of ids) {
         try {
@@ -336,7 +337,8 @@ export class MemoryRecallPersonalPage implements ViewWillEnter, ViewWillLeave {
       this.gamePickIds = new Set(this.gamePickIds);
       await this.loadPictures();
     } finally {
-      await loading.dismiss();
+      this.isDeletingPictures = false;
+      this.cdr.markForCheck();
     }
   }
 
@@ -347,8 +349,6 @@ export class MemoryRecallPersonalPage implements ViewWillEnter, ViewWillLeave {
       return;
     }
     const selected = this.pickRandomGameSources();
-    const ok = await this.promptConfirmStartPersonalRecall();
-    if (!ok) return;
     this.commitPersonalChallengeNavigation(selected);
   }
 
@@ -359,16 +359,6 @@ export class MemoryRecallPersonalPage implements ViewWillEnter, ViewWillLeave {
       [pool[i], pool[j]] = [pool[j], pool[i]];
     }
     return pool.slice(0, MAX_UPLOADS).map(p => p.src);
-  }
-
-  private async promptConfirmStartPersonalRecall(): Promise<boolean> {
-    return this.confirmService.confirm({
-      title: 'Start the game?',
-      message:
-        'We use your saved photos at random. You will study 3 of them, then pick those same 3 among 6 choices. Ready to begin?',
-      confirmText: 'Start game',
-      cancelText: 'Not yet',
-    });
   }
 
   private commitPersonalChallengeNavigation(selected: string[]): void {

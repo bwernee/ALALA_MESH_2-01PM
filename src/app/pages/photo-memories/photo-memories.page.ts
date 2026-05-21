@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, ChangeDetectorRef, NgZone, ViewChild, ElementRef } from '@angular/core';
+import { Component, OnDestroy, OnInit, ChangeDetectorRef, NgZone } from '@angular/core';
 import { AlertController, LoadingController } from '@ionic/angular';
 import { withDeletingSpinner, withSavingSpinner } from '../../utils/delete-loading.util';
 import { Router } from '@angular/router';
@@ -84,7 +84,6 @@ export class PhotoMemoriesPage implements OnInit, OnDestroy {
 
   
   showDetailModal = false;
-  showDetailViewerMenu = false;
   selectedCard: UnifiedCard | null = null;
   selectedIndex = -1;
 
@@ -99,7 +98,6 @@ export class PhotoMemoriesPage implements OnInit, OnDestroy {
   editCardCategory = '';
   cardBeingEdited: UnifiedCard | null = null;
   customCategories: { id: string; name: string }[] = [];
-  @ViewChild('editImageInput') editImageInput!: ElementRef<HTMLInputElement>;
 
   
   private isDeleting = false;
@@ -568,28 +566,25 @@ export class PhotoMemoriesPage implements OnInit, OnDestroy {
 
   closeDetailView() {
     this.showDetailModal = false;
-    this.showDetailViewerMenu = false;
     this.selectedCard = null;
     this.selectedIndex = -1;
     this.detailContextCards = [];
     document.body.classList.remove('photo-memories-viewer-open');
   }
 
-  toggleDetailViewerMenu(ev: Event): void {
-    ev.stopPropagation();
-    this.showDetailViewerMenu = !this.showDetailViewerMenu;
-  }
-
-  openEditFromViewer(): void {
-    this.showDetailViewerMenu = false;
-    if (this.selectedCard) this.editCard(this.selectedCard);
-  }
-
-  deleteFromViewer(): void {
-    this.showDetailViewerMenu = false;
-    if (this.selectedCard) {
-      void this.deleteCard(this.selectedCard, new Event('click'));
-    }
+  async deleteFromViewer(): Promise<void> {
+    if (!this.selectedCard || this.isPatientMode) return;
+    const ok = await this.confirmService.confirm({
+      title: 'Delete this photo?',
+      message: 'This photo will be permanently removed.',
+      confirmText: 'Delete',
+      cancelText: 'Cancel',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    const card = this.selectedCard;
+    this.closeDetailView();
+    await this.performDelete([card]);
   }
 
   nextImage(): void {
@@ -713,23 +708,6 @@ export class PhotoMemoriesPage implements OnInit, OnDestroy {
     this.editCardCategory = '';
   }
 
-  triggerImagePicker() {
-    this.editImageInput?.nativeElement?.click();
-  }
-
-  onEditImageSelected(event: Event) {
-    const input = event.target as HTMLInputElement;
-    if (input.files && input.files[0]) {
-      const file = input.files[0];
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        this.editCardImage = e.target?.result as string;
-        this.cdr.detectChanges();
-      };
-      reader.readAsDataURL(file);
-    }
-  }
-
   private resolveStorageBucket(categoryValue: string): { bucket: string; categoryId?: string } {
     if (['people', 'places', 'objects'].includes(categoryValue)) {
       return { bucket: categoryValue };
@@ -765,7 +743,11 @@ export class PhotoMemoriesPage implements OnInit, OnDestroy {
     if (!ok) return;
 
     const card = this.cardBeingEdited;
-    const src = this.editCardImage || card.image;
+    let src = (this.editCardImage || card.image || '').trim();
+    if (src.startsWith('data:image/')) {
+      const { prepareImageDataUrlForFirebase } = await import('../../utils/firebase-image-prep');
+      src = await prepareImageDataUrlForFirebase(src);
+    }
     const oldLoc = this.resolveCardStorageBucket(card);
     const newLoc = this.resolveStorageBucket(this.editCardCategory);
     const cardId = card.origin.kind === 'firebase' ? card.origin.id : card.id;
@@ -849,22 +831,22 @@ export class PhotoMemoriesPage implements OnInit, OnDestroy {
     }
   }
   
-  async deleteCard(card: UnifiedCard, event: Event) {
-    event.stopPropagation();
-    
-    const alert = await this.alertCtrl.create({
-      header: 'Delete Memory',
-      message: `Are you sure you want to delete "${card.label}"? This action cannot be undone.`,
-      buttons: [
-        { text: 'Cancel', role: 'cancel' },
-        {
-          text: 'Delete',
-          role: 'destructive',
-          handler: () => this.performDelete([card])
-        }
-      ]
+  async deleteCard(card: UnifiedCard, event?: Event) {
+    try {
+      event?.stopPropagation();
+    } catch {
+      /* ignore */
+    }
+
+    const ok = await this.confirmService.confirm({
+      title: 'Delete this photo?',
+      message: 'This photo will be permanently removed.',
+      confirmText: 'Delete',
+      cancelText: 'Cancel',
+      tone: 'danger',
     });
-    await alert.present();
+    if (!ok) return;
+    await this.performDelete([card]);
   }
 
   async deleteSelected() {

@@ -592,6 +592,20 @@ button.header-icon--tap {
 .form-action-btn.primary {
   --background: var(--app-primary);
   --color: #ffffff;
+
+  &::part(native) {
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  ion-spinner {
+    width: 1.1em;
+    height: 1.1em;
+    margin: 0;
+  }
 }
 
 

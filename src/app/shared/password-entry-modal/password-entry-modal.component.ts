@@ -11,6 +11,8 @@ export interface PasswordEntryFieldDef {
   autocomplete?: string;
 }
 
+export type PasswordEntryAsyncRun = (values: Record<string, string>) => Promise<void>;
+
 @Component({
   selector: 'app-password-entry-modal',
   templateUrl: './password-entry-modal.component.html',
@@ -24,9 +26,13 @@ export class PasswordEntryModalComponent implements OnInit {
   @Input() primaryButtonText = 'OK';
   /** When true, shows “Forgot password?” (same as login) for Exit Patient Mode — sends Firebase reset email for the signed-in account. */
   @Input() showForgotPinLink = false;
+  /** When set, primary button shows spinner and modal stays open until resolved. */
+  @Input() asyncRun: PasswordEntryAsyncRun | null = null;
+  @Input() confirmBusyText = '';
 
   values: Record<string, string> = {};
   visibility: Record<string, boolean> = {};
+  submitBusy = false;
 
   private forgotBusy = false;
 
@@ -46,12 +52,37 @@ export class PasswordEntryModalComponent implements OnInit {
     this.visibility[key] = !this.visibility[key];
   }
 
+  get interactionLocked(): boolean {
+    return this.submitBusy;
+  }
+
+  get primaryBusyLabel(): string {
+    return (this.confirmBusyText || this.primaryButtonText || 'OK').trim();
+  }
+
   dismissCancel(): void {
+    if (this.interactionLocked) return;
     void this.modalCtrl.dismiss(null, 'cancel');
   }
 
-  submit(): void {
-    void this.modalCtrl.dismiss({ confirmed: true, values: { ...this.values } }, 'confirm');
+  async submit(): Promise<void> {
+    if (this.interactionLocked) return;
+    const values = { ...this.values };
+
+    if (!this.asyncRun) {
+      void this.modalCtrl.dismiss({ confirmed: true, values }, 'confirm');
+      return;
+    }
+
+    this.submitBusy = true;
+    try {
+      await this.asyncRun(values);
+      void this.modalCtrl.dismiss({ confirmed: true, values }, 'confirm');
+    } catch (e: unknown) {
+      this.submitBusy = false;
+      const msg = this.firebaseService.userFacingError(e);
+      void this.modalCtrl.dismiss({ error: msg }, 'error');
+    }
   }
 
   /** Same behavior as login `onForgotPassword`: Firebase password-reset email for this account. */

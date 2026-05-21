@@ -470,6 +470,11 @@
   scroll-padding-block: 0px;
 }
 
+.reel video {
+  transform: translateZ(0);
+  will-change: transform;
+}
+
 .reel {
   height: 100dvh;
   min-height: 100dvh;

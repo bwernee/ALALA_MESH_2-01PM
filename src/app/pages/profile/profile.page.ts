@@ -659,7 +659,6 @@ export class ProfilePage implements OnInit, OnDestroy, ViewWillEnter {
     if (!this.patientDocId || this.patientPhotoUploadBusy || this.isPatientMode) return;
 
     this.patientPhotoUploadBusy = true;
-    let loading: Awaited<ReturnType<LoadingController['create']>> | undefined;
     const previousPhoto = (this.patientInfo?.photo || '').trim();
     const localPreview = prepared;
     this.patientInfo = { ...(this.patientInfo || {}), photo: localPreview };
@@ -667,9 +666,6 @@ export class ProfilePage implements OnInit, OnDestroy, ViewWillEnter {
     this.cdr.detectChanges();
 
     try {
-      loading = await this.loadingCtrl.create({ message: 'Saving photo…', backdropDismiss: false });
-      await loading.present();
-
       await this.firebaseService.waitForAuthInit(12000);
 
       const ownerCgId = this.firebaseService.getPatientDataCaregiverId();
@@ -711,8 +707,8 @@ export class ProfilePage implements OnInit, OnDestroy, ViewWillEnter {
       );
       await this.confirmService.notify(msg, 'Couldn’t save photo');
     } finally {
-      await this.dismissPatientPhotoLoading(loading);
       this.patientPhotoUploadBusy = false;
+      this.cdr.markForCheck();
     }
   }
 

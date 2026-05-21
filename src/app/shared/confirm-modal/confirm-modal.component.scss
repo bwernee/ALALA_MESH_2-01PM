@@ -46,12 +46,20 @@ $modal-body: #64748b;
 }
 
 .confirm-modal__header {
+  position: relative;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
+  align-items: flex-start;
+  justify-content: flex-end;
+  min-height: 32px;
   margin-bottom: 6px;
   flex-shrink: 0;
+}
+
+.confirm-modal__header--titled {
+  justify-content: center;
+  padding-right: 36px;
+  padding-left: 36px;
+  text-align: center;
 }
 
 .confirm-modal__title {
@@ -61,6 +69,64 @@ $modal-body: #64748b;
   color: $modal-title;
   letter-spacing: -0.02em;
   line-height: 1.25;
+  flex: 1;
+  min-width: 0;
+}
+
+.confirm-modal__close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 32px;
+  height: 32px;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--app-primary);
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+
+  ion-icon {
+    font-size: 24px;
+  }
+}
+
+.confirm-modal__input-wrap {
+  margin: 0 0 12px;
+  width: 100%;
+  text-align: left;
+}
+
+.confirm-modal__input-label {
+  display: block;
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: $modal-body;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.confirm-modal__input {
+  --background: #f8fafc;
+  --padding-start: 12px;
+  --padding-end: 12px;
+  --border-radius: 12px;
+  border: 1.5px solid rgba(var(--app-primary-rgb), 0.22);
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.confirm-modal__input-error {
+  margin: 6px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b91c1c;
+  text-align: left;
 }
 
 .confirm-modal__message {
@@ -154,4 +220,19 @@ $modal-body: #64748b;
   --background-focused: #7f1d1d;
   --color: #fff;
   --box-shadow: none;
+}
+
+.confirm-modal__btn--primary.alala-inline-busy::part(native) {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+}
+
+.confirm-modal__btn--primary ion-spinner {
+  width: 1.15em;
+  height: 1.15em;
+  flex-shrink: 0;
+  --color: #fff;
 }

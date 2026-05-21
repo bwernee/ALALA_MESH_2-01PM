@@ -141,19 +141,14 @@
       <ion-icon name="arrow-back-outline"></ion-icon>
     </button>
     <h2 class="viewer-reels-topbar__title alala-readable-text">{{ selectedCard?.label || 'Memory' }}</h2>
-    <div class="viewer-reels-menu-anchor" *ngIf="!isPatientMode">
-      <button
-        type="button"
-        class="viewer-reels-menu-btn"
-        (click)="toggleDetailViewerMenu($event)"
-        aria-label="Photo options">
-        <ion-icon name="ellipsis-vertical"></ion-icon>
-      </button>
-      <div class="viewer-reels-menu" *ngIf="showDetailViewerMenu" (click)="$event.stopPropagation()">
-        <button type="button" class="viewer-reels-menu__item" (click)="openEditFromViewer()">Edit</button>
-        <button type="button" class="viewer-reels-menu__item viewer-reels-menu__item--danger" (click)="deleteFromViewer()">Delete</button>
-      </div>
-    </div>
+    <button
+      type="button"
+      class="viewer-reels-delete-btn"
+      *ngIf="!isPatientMode"
+      (click)="deleteFromViewer()"
+      aria-label="Delete photo">
+      <ion-icon name="trash-outline" aria-hidden="true"></ion-icon>
+    </button>
     <span class="viewer-reels-topbar__tail" *ngIf="isPatientMode" aria-hidden="true"></span>
   </div>
 
@@ -192,24 +187,7 @@
     
     <h3 class="edit-title">Edit Memory</h3>
     
-    <div class="edit-image-section">
-      <div class="image-preview">
-        <img [src]="editCardImage" alt="Preview" *ngIf="editCardImage" />
-        <div class="no-image" *ngIf="!editCardImage">
-          <ion-icon name="image-outline"></ion-icon>
-        </div>
-      </div>
-      <button type="button" class="change-image-btn" (click)="triggerImagePicker()">
-        <ion-icon name="camera-outline"></ion-icon>
-        Change Photo
-      </button>
-      <input 
-        type="file" 
-        accept="image/*" 
-        class="hidden-input" 
-        #editImageInput
-        (change)="onEditImageSelected($event)" />
-    </div>
+    <app-flashcard-edit-photo-section [(imageUrl)]="editCardImage"></app-flashcard-edit-photo-section>
     
     <div class="edit-form">
       <label class="form-label">Name</label>

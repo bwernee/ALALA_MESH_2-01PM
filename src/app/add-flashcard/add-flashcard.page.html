@@ -305,8 +305,9 @@
             class="save-flashcard-btn"
             (click)="saveFlashcard()"
             [disabled]="isSaving">
-            <ion-icon slot="start" name="checkmark-circle-outline"></ion-icon>
-            {{ isSaving ? 'Saving...' : (isMemoryRecallPictureMode ? 'Save picture' : 'Save Flashcard') }}
+            <ion-spinner *ngIf="isSaving" name="crescent" slot="start"></ion-spinner>
+            <ion-icon *ngIf="!isSaving" slot="start" name="checkmark-circle-outline"></ion-icon>
+            {{ isSaving ? 'Saving…' : (isMemoryRecallPictureMode ? 'Save picture' : 'Save Flashcard') }}
           </ion-button>
         </div>
       </div>

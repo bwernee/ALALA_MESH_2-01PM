@@ -339,29 +339,24 @@ export class HomePage implements OnInit, OnDestroy {
   }
 
   
-  async refreshData() {
-    
-    try {
-      
-      const loading = await this.loadingCtrl.create({
-        message: 'Refreshing data...',
-        duration: 1000
-      });
-      await loading.present();
+  isRefreshingData = false;
 
-      
+  async refreshData() {
+    if (this.isRefreshingData) return;
+    this.isRefreshingData = true;
+    try {
       await Promise.all([
         this.loadUserProfile(),
         this.loadTodayStats(),
         this.refreshSelectedPatientPhoto()
       ]);
-
-      await loading.dismiss();
       await this.confirmService.notify('Data refreshed successfully!', 'Saved');
-      
     } catch (error) {
       console.error('Error refreshing data:', error);
       await this.confirmService.notify('Error refreshing data', 'Could not refresh');
+    } finally {
+      this.isRefreshingData = false;
+      this.cdr.markForCheck();
     }
   }
 

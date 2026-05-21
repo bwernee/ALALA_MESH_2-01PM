@@ -3,17 +3,24 @@ import type { FlashcardListRow } from './flashcard-list-sync.util';
 
 export type BuiltinFlashcardCategory = 'people' | 'objects' | 'places';
 
+/** Saves flashcard edit; returns the `src` value written (compressed when needed). */
 export async function saveBuiltinFlashcardEdit(
   firebase: FirebaseService,
   category: BuiltinFlashcardCategory,
   cardId: string,
   label: string,
   image: string
-): Promise<void> {
+): Promise<string> {
+  let src = (image || '').trim();
+  if (src.startsWith('data:image/')) {
+    const { prepareImageDataUrlForFirebase } = await import('./firebase-image-prep');
+    src = await prepareImageDataUrlForFirebase(src);
+  }
   await firebase.updateStructuredFlashcard(cardId, category, {
     label: label.trim(),
-    src: image,
+    src,
   });
+  return src;
 }
 
 export function patchFlashcardInList(

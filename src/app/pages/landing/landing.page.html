@@ -1,5 +1,10 @@
 <ion-content class="landing-content" fullscreen [scrollY]="false">
-  <div class="landing-hero">
+  <div class="landing-session-restore" *ngIf="isRestoringSession" role="status" aria-live="polite">
+    <ion-spinner name="crescent" aria-hidden="true"></ion-spinner>
+    <p>{{ sessionRestoreMessage }}</p>
+  </div>
+
+  <div class="landing-hero" [class.landing-hero--hidden]="isRestoringSession">
     <img
       src="assets/landing-welcome-bg.png"
       alt=""
@@ -17,7 +22,7 @@
       <p class="tagline">Gentle memory help for families</p>
     </div>
 
-    <div class="landing-actions">
+    <div class="landing-actions" *ngIf="!isRestoringSession">
       <ion-button expand="block" class="primary-action" (click)="goLogin()">Log In</ion-button>
       <ion-button expand="block" fill="outline" class="secondary-action" (click)="goSignup()">Sign Up</ion-button>
     </div>

@@ -4,6 +4,11 @@ import { Location } from '@angular/common';
 import { getGameSessionListLabel } from '../../utils/session-display.util';
 import { normalizeSessionCategory } from '../../utils/game-category-stats';
 import { sessionTimestampToMillis } from '../../utils/session-timestamp.util';
+import {
+  isMemoryRecallSession,
+  memoryRecallListMeta,
+  memoryRecallStudyItemBadge,
+} from '../../utils/memory-recall-session.util';
 
 @Component({
   selector: 'app-recent-sessions',
@@ -87,6 +92,18 @@ export class RecentSessionsPage implements OnInit {
 
   isMemoryFlipSession(session: any): boolean {
     return String(session?.category || '').toLowerCase() === 'memory-flip';
+  }
+
+  isMemoryRecallSession(session: any): boolean {
+    return isMemoryRecallSession(session);
+  }
+
+  memoryRecallListMeta(session: any): string {
+    return memoryRecallListMeta(session, (s) => this.formatSeconds(s, 0));
+  }
+
+  memoryRecallStudyItemBadge(item: any): string {
+    return memoryRecallStudyItemBadge(item);
   }
 
   processRecentSessions(sessions: any[]) {

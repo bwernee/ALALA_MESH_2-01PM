@@ -57,7 +57,7 @@ export class StatisticsPage implements OnInit {
     recordTotal: 0,
   };
 
-  /** Memory Recall display fields are based on the latest session in the selected period. */
+  /** Memory Recall display fields: totals across all sessions in the selected period. */
   memoryRecallDisplay = {
     delayedRecallPercent: 0,
     /** Average study set size per session (usually fixed at 3). */
@@ -66,6 +66,7 @@ export class StatisticsPage implements OnInit {
     totalQuestions: 0,
     correctAnswers: 0,
     falseSelections: 0,
+    missedItems: 0,
     totalTimeSeconds: 0,
   };
 
@@ -952,6 +953,7 @@ export class StatisticsPage implements OnInit {
         totalQuestions: 0,
         correctAnswers: 0,
         falseSelections: 0,
+        missedItems: 0,
         totalTimeSeconds: 0,
       };
       this.memoryFlipDisplay = {
@@ -1007,16 +1009,23 @@ export class StatisticsPage implements OnInit {
       let totalQuestions = 0;
       let correctAnswers = 0;
       let falseSelections = 0;
+      let missedItems = 0;
       let totalTimeSeconds = 0;
 
       for (const s of tabSessions) {
         totalQuestions += s?.totalQuestions || 0;
         correctAnswers += s?.correctAnswers || 0;
         falseSelections += s?.falseSelections || 0;
+        const missedStored = s?.missedCount;
+        if (Number.isFinite(missedStored) && missedStored >= 0) {
+          missedItems += missedStored;
+        } else {
+          missedItems += Math.max(0, (s?.totalQuestions || 0) - (s?.correctAnswers || 0));
+        }
         totalTimeSeconds += s?.totalTime || 0;
       }
 
-      // Recall Phase time should be an average per session.
+      // Recall phase duration: average per session (seconds).
       totalTimeSeconds = Number((totalTimeSeconds / Math.max(1, tabSessions.length)).toFixed(1));
       const studySetSize = Math.round(totalQuestions / Math.max(1, tabSessions.length));
 
@@ -1029,6 +1038,7 @@ export class StatisticsPage implements OnInit {
         totalQuestions,
         correctAnswers,
         falseSelections,
+        missedItems,
         totalTimeSeconds,
       };
 

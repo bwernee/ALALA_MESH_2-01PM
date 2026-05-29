@@ -25,6 +25,7 @@ import {
   CATEGORY_MATCH_NOT_ENOUGH_MESSAGE,
   evaluateCategoryMatchReadiness,
 } from '../../utils/category-match-readiness.util';
+import { removeBuiltinFlashcardFromLocalStorage } from '../../utils/flashcard-local-cache.util';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TYPE DEFINITIONS
@@ -236,7 +237,35 @@ export class CategoryMatchPage implements OnInit, OnDestroy {
   /** Firebase subscription cleanup function */
   private gcUnsub?: any;
 
-  private readonly onFlashcardDeleted = (): void => {
+  private readonly onFlashcardDeleted = (e: Event): void => {
+    const detail = (e as CustomEvent<{ cardId?: string; category?: string }>).detail;
+    const cardId = detail?.cardId;
+    const category = (detail?.category || '').toLowerCase();
+
+    if (cardId) {
+      this.firebaseCards = this.firebaseCards.filter((c) => c.id !== cardId);
+      this.cacheGameCardsLocally(this.firebaseCards);
+
+      const user = this.firebaseService.getCurrentUser();
+      const uid = user?.uid;
+      if (uid) {
+        const prefixByCategory: Record<string, 'peopleCards' | 'placesCards' | 'objectsCards'> = {
+          people: 'peopleCards',
+          places: 'placesCards',
+          objects: 'objectsCards',
+        };
+        const prefix = prefixByCategory[category];
+        if (prefix) {
+          removeBuiltinFlashcardFromLocalStorage(
+            prefix,
+            uid,
+            cardId,
+            localStorage.getItem('selectedPatientId')
+          );
+        }
+      }
+    }
+
     this.refreshGameCardsAfterDeletion();
   };
 
@@ -701,6 +730,13 @@ export class CategoryMatchPage implements OnInit, OnDestroy {
       const cards = this.readCustomCards(cat.id);
       this.counts.custom[cat.id] = cards.length;
     }
+
+    const readiness = evaluateCategoryMatchReadiness(this.gameCards);
+    this.requirementCounts = {
+      people: readiness.people,
+      places: readiness.places,
+      objects: readiness.objects,
+    };
   }
 
   // ═══════════════════════════════════════════════════════════════════════════════

@@ -439,27 +439,33 @@ export class PlacesPage implements OnInit, OnDestroy {
 
     try {
       const deletedId = this.currentCard?.id;
+      const idx = this.currentIndex;
       await withDeletingSpinner(this.loadingCtrl, async () => {
-        if (this.currentCard?.id) {
-          await this.firebaseService.deleteFlashcard(this.currentCard.id, 'places');
+        if (deletedId) {
+          await this.firebaseService.deleteFlashcard(deletedId, 'places');
         }
 
-        const idx = this.currentIndex;
-        const list = this.getCards();
-        list.splice(idx, 1);
-        this.saveCards(list);
-        this.placeCards = list;
-
-        if (this.placeCards.length > 0) {
-          this.setCard(Math.min(idx, this.placeCards.length - 1));
-        } else {
-          this.currentCard = null;
-          this.stopAudio();
+        // flashcard-deleted may have already updated the list — avoid double-removal via stale localStorage
+        const stillPresent = !!deletedId && this.placeCards.some((c) => c.id === deletedId);
+        if (stillPresent) {
+          this.applyFlashcardDeleted(deletedId);
+        } else if (!deletedId) {
+          const list = [...this.placeCards];
+          list.splice(idx, 1);
+          this.placeCards = list;
+          this.saveCards(list);
+          if (list.length > 0) {
+            this.setCard(Math.min(idx, list.length - 1));
+          } else {
+            this.currentCard = null;
+            this.stopAudio();
+          }
         }
 
         window.dispatchEvent(
           new CustomEvent('card-deleted', { detail: { cardId: deletedId, category: 'places' } })
         );
+        this.cdr.detectChanges();
       });
       await this.confirmService.notify('Place was deleted.', 'Deleted');
     } catch (err) {

@@ -4,10 +4,11 @@ import { ViewWillEnter, ViewWillLeave } from '@ionic/angular';
 import { ConfirmService } from '../../services/confirm.service';
 import { FirebaseService } from '../../services/firebase.service';
 import { MemoryRecallPersonalSessionService } from '../../services/memory-recall-personal-session.service';
+import { getDuplicateFlashcardLabelToast } from '../../utils/flashcard-label-validation.util';
 
 export type MrPicture = { id: string; label: string; src: string; createdAt: number };
 
-const MAX_UPLOADS = 9;
+const MAX_UPLOADS = 6;
 const MIN_SELECTED_FOR_GAME = 6;
 
 @Component({
@@ -37,6 +38,14 @@ export class MemoryRecallPersonalPage implements ViewWillEnter, ViewWillLeave {
   readonly maxUploads = MAX_UPLOADS;
   readonly minForGame = MIN_SELECTED_FOR_GAME;
   isDeletingPictures = false;
+
+  /** Full-screen saved photo viewer */
+  showPhotoViewer = false;
+  viewerIndex = -1;
+  viewerPhoto: MrPicture | null = null;
+  viewerIsEditingName = false;
+  viewerEditLabel = '';
+  viewerSaving = false;
 
   constructor(
     private router: Router,
@@ -76,8 +85,17 @@ export class MemoryRecallPersonalPage implements ViewWillEnter, ViewWillLeave {
   }
 
   ionViewWillLeave(): void {
+    this.closePhotoViewer();
     this.navigatingToChallenge = false;
     this.patientLaunchBusy = false;
+  }
+
+  get canViewerGoPrev(): boolean {
+    return this.showPhotoViewer && this.viewerIndex > 0;
+  }
+
+  get canViewerGoNext(): boolean {
+    return this.showPhotoViewer && this.viewerIndex >= 0 && this.viewerIndex < this.pictures.length - 1;
   }
 
   get selectedGameCount(): number {
@@ -90,12 +108,12 @@ export class MemoryRecallPersonalPage implements ViewWillEnter, ViewWillLeave {
 
   get mrpSelectAllLabel(): string {
     const total = this.pictures.length;
-    return total > 0 && this.bulkDeleteIds.size >= total ? 'Unselect All' : 'Select All';
+    return total > 0 && this.bulkDeleteIds.size >= total ? 'Unselect' : 'Select all';
   }
 
   get bulkDeleteSelectAllLabel(): string {
     const total = this.pictures.length;
-    return total > 0 && this.bulkDeleteIds.size >= total ? 'Unselect all' : 'Select all';
+    return total > 0 && this.bulkDeleteIds.size >= total ? 'Unselect' : 'Select all';
   }
 
   get atUploadCap(): boolean {
@@ -145,6 +163,19 @@ export class MemoryRecallPersonalPage implements ViewWillEnter, ViewWillLeave {
       localStorage.setItem(key, JSON.stringify(next));
     } catch (e) {
       console.warn('removeLocalPicture', e);
+    }
+  }
+
+  private updateLocalPictureLabel(id: string, label: string): void {
+    try {
+      const key = this.firebaseService.memoryRecallPicturesLocalStorageKey();
+      const list = this.readLocalPictures();
+      const idx = list.findIndex(p => p.id === id);
+      if (idx < 0) return;
+      list[idx] = { ...list[idx], label };
+      localStorage.setItem(key, JSON.stringify(list));
+    } catch (e) {
+      console.warn('updateLocalPictureLabel', e);
     }
   }
 
@@ -260,8 +291,119 @@ export class MemoryRecallPersonalPage implements ViewWillEnter, ViewWillLeave {
   }
 
   onSavedPhotoClick(pic: MrPicture): void {
-    if (this.isPatientMode || !this.isSelectionMode) return;
-    this.togglePhotoRemoveSelection(pic);
+    if (!this.isPatientMode && this.isSelectionMode) {
+      this.togglePhotoRemoveSelection(pic);
+      return;
+    }
+    this.openPhotoViewer(pic);
+  }
+
+  openPhotoViewer(pic: MrPicture): void {
+    const idx = this.pictures.findIndex(p => p.id === pic.id);
+    if (idx < 0) return;
+    this.viewerIndex = idx;
+    this.viewerPhoto = this.pictures[idx];
+    this.viewerIsEditingName = false;
+    this.viewerEditLabel = (this.viewerPhoto.label || '').trim();
+    this.viewerSaving = false;
+    this.showPhotoViewer = true;
+    document.body.classList.add('viewer-reels-open');
+    this.cdr.markForCheck();
+  }
+
+  closePhotoViewer(): void {
+    if (this.viewerSaving) return;
+    this.showPhotoViewer = false;
+    this.viewerPhoto = null;
+    this.viewerIndex = -1;
+    this.viewerIsEditingName = false;
+    this.viewerEditLabel = '';
+    document.body.classList.remove('viewer-reels-open');
+    this.cdr.markForCheck();
+  }
+
+  startViewerEditName(): void {
+    if (this.isPatientMode || !this.viewerPhoto) return;
+    this.viewerIsEditingName = true;
+    this.viewerEditLabel = (this.viewerPhoto.label || '').trim();
+    this.cdr.markForCheck();
+  }
+
+  cancelViewerEditName(): void {
+    if (this.viewerSaving) return;
+    this.viewerIsEditingName = false;
+    this.viewerEditLabel = (this.viewerPhoto?.label || '').trim();
+    this.cdr.markForCheck();
+  }
+
+  get canSaveViewerName(): boolean {
+    if (!this.viewerPhoto || !this.viewerIsEditingName || this.viewerSaving) return false;
+    const next = (this.viewerEditLabel || '').trim();
+    const prev = (this.viewerPhoto.label || '').trim();
+    return !!next && next !== prev;
+  }
+
+  async saveViewerName(): Promise<void> {
+    if (this.isPatientMode || !this.viewerPhoto || this.viewerSaving) return;
+    const label = (this.viewerEditLabel || '').trim();
+    if (!label) {
+      await this.confirmService.notify('Please enter a name before saving.', 'Name required');
+      return;
+    }
+
+    const dupToast = getDuplicateFlashcardLabelToast(
+      this.pictures,
+      label,
+      this.viewerPhoto.id,
+      'memory-recall'
+    );
+    if (dupToast) {
+      await this.confirmService.notify(dupToast.message, dupToast.title);
+      return;
+    }
+
+    const id = this.viewerPhoto.id;
+    this.viewerSaving = true;
+    this.cdr.markForCheck();
+    try {
+      await this.firebaseService.updateMemoryRecallPicture(id, { label });
+      this.updateLocalPictureLabel(id, label);
+      const inList = this.pictures.find(p => p.id === id);
+      if (inList) inList.label = label;
+      this.viewerPhoto = { ...this.viewerPhoto, label };
+      this.viewerIsEditingName = false;
+    } catch (e) {
+      console.warn('saveViewerName', e);
+      await this.confirmService.notify(
+        'Could not save the name. Please try again.',
+        "Couldn't save"
+      );
+      return;
+    } finally {
+      this.viewerSaving = false;
+      this.cdr.markForCheck();
+    }
+
+    await this.confirmService.notify('Photo name was saved.', 'Saved');
+  }
+
+  viewerPrevPhoto(): void {
+    if (!this.canViewerGoPrev) return;
+    this.viewerIndex--;
+    this.syncViewerPhotoFromIndex();
+  }
+
+  viewerNextPhoto(): void {
+    if (!this.canViewerGoNext) return;
+    this.viewerIndex++;
+    this.syncViewerPhotoFromIndex();
+  }
+
+  private syncViewerPhotoFromIndex(): void {
+    this.viewerPhoto = this.pictures[this.viewerIndex] ?? null;
+    this.viewerIsEditingName = false;
+    this.viewerEditLabel = (this.viewerPhoto?.label || '').trim();
+    this.cdr.markForCheck();
   }
 
   togglePhotoRemoveSelection(pic: MrPicture): void {
@@ -348,21 +490,23 @@ export class MemoryRecallPersonalPage implements ViewWillEnter, ViewWillLeave {
       void this.toast(`Save at least ${MIN_SELECTED_FOR_GAME} photos to start the game.`);
       return;
     }
-    const selected = this.pickRandomGameSources();
+    const selected = this.pickRandomGamePictures();
     this.commitPersonalChallengeNavigation(selected);
   }
 
-  private pickRandomGameSources(): string[] {
+  private pickRandomGamePictures(): MrPicture[] {
     const pool = [...this.pictures];
     for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [pool[i], pool[j]] = [pool[j], pool[i]];
     }
-    return pool.slice(0, MAX_UPLOADS).map(p => p.src);
+    return pool.slice(0, MAX_UPLOADS);
   }
 
-  private commitPersonalChallengeNavigation(selected: string[]): void {
-    this.sessionService.setPersonalGameSources(selected);
+  private commitPersonalChallengeNavigation(selected: MrPicture[]): void {
+    this.sessionService.setPersonalGameSources(
+      selected.map((p) => ({ src: p.src, label: (p.label || '').trim() || 'Photo' }))
+    );
     if (this.isPatientMode) {
       this.navigatingToChallenge = true;
     }
@@ -393,7 +537,7 @@ export class MemoryRecallPersonalPage implements ViewWillEnter, ViewWillLeave {
       return;
     }
 
-    const selected = this.pickRandomGameSources();
+    const selected = this.pickRandomGamePictures();
     this.commitPersonalChallengeNavigation(selected);
   }
 

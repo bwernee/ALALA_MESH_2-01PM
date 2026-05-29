@@ -2,6 +2,8 @@ export const ACCOUNT_SESSION_CLEARED_EVENT = 'alala-account-session-cleared';
 export const ACCOUNT_SESSION_CHANGED_EVENT = 'alala-account-session-changed';
 /** Full reset of notifications sheet state (tab, caches, loading flags) without changing Firebase uid. */
 export const NOTIFICATION_UI_RESET_EVENT = 'alala-notification-ui-reset';
+/** Caregiver cancelled an invite from Settings — refresh notification History tab. */
+export const NOTIFICATION_HISTORY_REFRESH_EVENT = 'alala-notification-history-refresh';
 
 /** Remove patient/access/session keys so the next login cannot show stale data. */
 export function clearAccountSessionLocalState(): void {

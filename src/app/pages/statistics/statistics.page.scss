@@ -427,7 +427,7 @@
     position: relative;
     z-index: 10;
 
-    /* Cards / time swapped in DOM; visual order: Avg time → Cards reviewed → Record */
+    /* Metric cards: questions / practice time / incorrect (flashcards) */
     .stat-card.time {
       order: 1;
     }

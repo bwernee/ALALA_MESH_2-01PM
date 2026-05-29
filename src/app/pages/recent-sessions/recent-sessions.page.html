@@ -184,7 +184,7 @@
               <div class="session-list session-list--modal" *ngIf="hasSessionItemDetails(selectedSession)">
                 <div class="session-answer-row" *ngFor="let item of selectedSession.items">
                   <div class="session-answer-row__main">
-                    <p class="session-answer-row__label">{{ item.correctAnswer || 'None' }}</p>
+                    <p class="session-answer-row__label">{{ memoryRecallItemLabel(item, selectedSession) }}</p>
                     <p class="session-answer-row__meta">
                       {{ item.isCorrect ? 'Selected during recall' : 'Not selected' }}
                     </p>

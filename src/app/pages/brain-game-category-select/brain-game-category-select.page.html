@@ -30,7 +30,7 @@
         </div>
         <div class="brain-game-row__body">
           <span class="brain-game-row__title">People</span>
-          <p class="brain-game-row__desc">{{ counts.people }} cards</p>
+          <p class="brain-game-row__desc">{{ formatPhotoCount(counts.people) }}</p>
         </div>
         <span class="brain-game-row__play" aria-hidden="true">
           <ion-icon name="play"></ion-icon>
@@ -47,7 +47,7 @@
         </div>
         <div class="brain-game-row__body">
           <span class="brain-game-row__title">Places</span>
-          <p class="brain-game-row__desc">{{ counts.places }} cards</p>
+          <p class="brain-game-row__desc">{{ formatPhotoCount(counts.places) }}</p>
         </div>
         <span class="brain-game-row__play" aria-hidden="true">
           <ion-icon name="play"></ion-icon>
@@ -64,7 +64,7 @@
         </div>
         <div class="brain-game-row__body">
           <span class="brain-game-row__title">Objects</span>
-          <p class="brain-game-row__desc">{{ counts.objects }} cards</p>
+          <p class="brain-game-row__desc">{{ formatPhotoCount(counts.objects) }}</p>
         </div>
         <span class="brain-game-row__play" aria-hidden="true">
           <ion-icon name="play"></ion-icon>
@@ -86,7 +86,7 @@
           </div>
           <div class="brain-game-row__body">
             <span class="brain-game-row__title">{{ c.name }}</span>
-            <p class="brain-game-row__desc">{{ counts.custom[c.id] || 0 }} cards</p>
+            <p class="brain-game-row__desc">{{ formatPhotoCount(counts.custom[c.id] || 0) }}</p>
           </div>
           <span class="brain-game-row__play" aria-hidden="true">
             <ion-icon name="play"></ion-icon>
@@ -95,6 +95,6 @@
       </div>
     </ng-container>
 
-    <p class="bgcat-hint">Photos in the set you choose will appear in the game.</p>
+    <p class="bgcat-hint">Each set needs at least 4 photos to play Name That Memory.</p>
   </div>
 </ion-content>

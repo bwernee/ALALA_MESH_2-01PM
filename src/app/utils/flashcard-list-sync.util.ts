@@ -67,7 +67,7 @@ export function mergeFlashcardLists(
     });
   }
   for (const p of preferred) {
-    if (p.id && !seen.has(p.id)) out.unshift(p);
+    if (p.id && !seen.has(p.id)) out.push(p);
   }
   return out;
 }

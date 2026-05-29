@@ -13,7 +13,7 @@ export class AppToastService {
     void opts?.duration;
     void opts?.position;
     const lower = message.toLowerCase();
-    let title = 'Notice';
+    let title = '';
     if (opts?.color === 'danger') {
       title = "Couldn't save";
     } else if (opts?.color === 'warning') {

@@ -38,14 +38,10 @@
           <ion-icon name="images" class="empty-state__main-icon" aria-hidden="true"></ion-icon>
         </div>
       </div>
-      <h2 class="empty-state__title">No memories yet</h2>
+      <h2 class="empty-state__title">No photos available</h2>
       <p class="empty-state__copy">
-        Add a few photos under People, Places, or Objects first.
+        Add at least 4 photos under People, Places, Objects, or a custom category to play.
       </p>
-      <button type="button" class="empty-state__cta" (click)="goToAddFlashcard()">
-        <ion-icon name="add" aria-hidden="true"></ion-icon>
-        Add a photo
-      </button>
     </div>
 
     <div *ngIf="gameCards.length > 0 && !showIntro" class="game-container">

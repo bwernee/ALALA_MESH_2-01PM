@@ -1798,6 +1798,10 @@
   margin-bottom: 0;
 }
 
+.progress-screen .progress-hub__cards {
+  margin-top: -12px !important;
+}
+
 .progress-hub__loading {
   flex: 1;
   min-height: 120px;
@@ -1809,13 +1813,13 @@
   flex-direction: unset !important;
   grid-template-rows: repeat(3, minmax(0, 1fr));
   gap: 12px !important;
-  margin: 0 auto !important;
-  padding: clamp(8px, 2vh, 16px) 0 clamp(12px, 3vh, 24px) !important;
+  margin: 0 !important;
+  padding: 0 0 clamp(12px, 3vh, 24px) !important;
   min-height: 0;
-  max-width: min(640px, 100%);
+  max-width: 100%;
   overflow: hidden;
-  align-content: center;
-  justify-content: center;
+  align-content: stretch;
+  justify-content: stretch;
   place-items: stretch;
   width: 100%;
   box-sizing: border-box;
@@ -1853,13 +1857,14 @@
   }
 
   .card-content {
-    padding: 8px 16px 8px !important;
+    padding: 12px 20px 12px !important;
     justify-content: center !important;
     align-items: center;
     text-align: center;
-    gap: 4px;
+    gap: 6px;
     height: 100%;
     max-height: 100%;
+    width: 100%;
     box-sizing: border-box;
     min-height: 0;
   }
@@ -1902,8 +1907,8 @@
     padding: 10px 22px !important;
     font-size: 14px !important;
     min-width: 0;
-    width: min(100%, 280px);
-    max-width: 280px;
+    width: min(100%, 320px);
+    max-width: 100%;
     border-radius: 999px;
     flex-shrink: 0;
     line-height: 1.05;

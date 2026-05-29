@@ -63,7 +63,6 @@ export class ProfilePage implements OnInit, OnDestroy, ViewWillEnter {
   /** Compressed data URL pending user confirmation (same pattern as add-flashcard image confirm). */
   pendingPatientPhotoPrepared: string | null = null;
   isPatientPhotoPreviewOpen = false;
-  showPatientEditPhotoMenu = false;
   editBirthdayPickerOpen = false;
   editBirthdayPopoverEvent: Event | undefined;
   /** Shown in the Birthday field while editing (updates immediately after picker Done). */
@@ -75,6 +74,7 @@ export class ProfilePage implements OnInit, OnDestroy, ViewWillEnter {
   readonly editMinBirthDate = PATIENT_MIN_BIRTH_YMD;
 
   isEditingPatient = false;
+  showPatientEditModal = false;
   editNickname = '';
   editFirstName = '';
   editLastName = '';
@@ -553,10 +553,16 @@ export class ProfilePage implements OnInit, OnDestroy, ViewWillEnter {
     void this.presentPatientPhotoActionSheet(ev);
   }
 
+  onPatientEditPhotoCameraTap(ev: Event): void {
+    ev.stopPropagation();
+    if (!this.showPatientEditModal || this.isPatientMode || this.patientPhotoUploadBusy || this.isPatientPhotoPreviewOpen || this.isSavingPatient)
+      return;
+    void this.presentPatientPhotoActionSheet(ev);
+  }
+
   async openProfilePatientMenu(ev: Event): Promise<void> {
     ev.stopPropagation();
-    if (this.isPatientMode) return;
-    this.showPatientEditPhotoMenu = false;
+    if (this.isPatientMode || this.showPatientEditModal) return;
     const pop = await this.popoverCtrl.create({
       component: PatientDashboardMenuPopoverComponent,
       componentProps: { variant: 'profile' },
@@ -569,7 +575,18 @@ export class ProfilePage implements OnInit, OnDestroy, ViewWillEnter {
     });
     await pop.present();
     const { data } = await pop.onDidDismiss<string>();
-    if (data === 'edit') this.startEditPatient();
+    if (data === 'edit') {
+      await this.requestStartEditPatient();
+    }
+  }
+
+  private async requestStartEditPatient(): Promise<void> {
+    this.startEditPatient();
+  }
+
+  get patientEditHasChanges(): boolean {
+    if (!this.showPatientEditModal) return false;
+    return this.hasEditDraft();
   }
 
   private async presentPatientPhotoActionSheet(ev: Event): Promise<void> {
@@ -715,7 +732,7 @@ export class ProfilePage implements OnInit, OnDestroy, ViewWillEnter {
   startEditPatient() {
     if (this.isPatientMode) return;
     this.isEditingPatient = true;
-    this.showPatientEditPhotoMenu = false;
+    this.showPatientEditModal = true;
     const p = this.patientInfo;
     this.editNickname = (p?.nickname || '').toString();
     this.editFirstName = (p?.firstName || '').toString();
@@ -733,33 +750,17 @@ export class ProfilePage implements OnInit, OnDestroy, ViewWillEnter {
 
   cancelEditPatient() {
     if (this.isSavingPatient) return;
-    this.showPatientEditPhotoMenu = false;
     void this.maybeDiscardEditPatient();
   }
 
-  togglePatientEditPhotoMenu(ev: Event): void {
-    try { ev.stopPropagation(); } catch {}
-    if (!this.isEditingPatient || this.isPatientMode) return;
-    this.showPatientEditPhotoMenu = !this.showPatientEditPhotoMenu;
-  }
-
-  private closePatientEditPhotoMenu(): void {
-    this.showPatientEditPhotoMenu = false;
-  }
-
-  onPatientEditTakePhoto(): void {
-    this.closePatientEditPhotoMenu();
-    runAfterOverlayDismiss(() => void this.preparePatientPhotoFromSource('camera'));
-  }
-
-  onPatientEditChoosePhoto(): void {
-    this.closePatientEditPhotoMenu();
-    runAfterOverlayDismiss(() => void this.preparePatientPhotoFromSource('gallery'));
+  private closePatientEditModal(): void {
+    this.isEditingPatient = false;
+    this.showPatientEditModal = false;
+    this.editBirthdayPickerOpen = false;
   }
 
   /** Profile photo is optional — clear stored photo from Firestore and UI. */
   async removePatientProfilePhoto(): Promise<void> {
-    this.closePatientEditPhotoMenu();
     const hasPhoto = !!(this.getPatientPhotoUrl() || '').trim();
     if (!hasPhoto || !this.patientDocId || this.isPatientMode || this.patientPhotoUploadBusy || this.isPatientPhotoPreviewOpen)
       return;
@@ -805,7 +806,7 @@ export class ProfilePage implements OnInit, OnDestroy, ViewWillEnter {
   }
 
   openEditBirthdayPicker(ev: Event): void {
-    if (!this.isEditingPatient || this.isPatientMode) return;
+    if (!this.showPatientEditModal || this.isPatientMode) return;
     this.editBirthdayPickerConfirmed = false;
     const current = (this.editBirthday || '').trim();
     if (current) {
@@ -860,7 +861,7 @@ export class ProfilePage implements OnInit, OnDestroy, ViewWillEnter {
   private async maybeDiscardEditPatient() {
     this.editBirthdayPickerOpen = false;
     if (!this.hasEditDraft()) {
-      this.isEditingPatient = false;
+      this.closePatientEditModal();
       this.cdr.markForCheck();
       return;
     }
@@ -872,7 +873,7 @@ export class ProfilePage implements OnInit, OnDestroy, ViewWillEnter {
     });
     if (!discard) return;
     this.restoreEditPatientDraftFromSaved();
-    this.isEditingPatient = false;
+    this.closePatientEditModal();
     this.cdr.detectChanges();
   }
 
@@ -935,7 +936,7 @@ export class ProfilePage implements OnInit, OnDestroy, ViewWillEnter {
         }));
       }
 
-      this.isEditingPatient = false;
+      this.closePatientEditModal();
       await this.loadPatientInfo();
 
       await this.confirmService.notify('Patient profile updated successfully.', 'Saved');

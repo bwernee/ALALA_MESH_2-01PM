@@ -1,19 +1,44 @@
+import { LoadingController } from '@ionic/angular';
+
 /**
- * Runs async save/delete work without a blocking ion-loading modal.
- * Callers should show inline or button spinners (isSaving, isDeleting, etc.).
+ * Modal-style busy overlay (ion-loading with `alala-app-loading`).
+ * Use instead of inline button spinners for save/delete flows.
  */
 export async function withDeletingSpinner<T>(
-  _loadingCtrl: unknown,
+  loadingCtrl: LoadingController,
   work: () => Promise<T>,
-  _message = 'Deleting…'
+  message = 'Deleting…'
 ): Promise<T> {
-  return work();
+  return withBusyOverlay(loadingCtrl, work, message);
 }
 
 export async function withSavingSpinner<T>(
-  _loadingCtrl: unknown,
+  loadingCtrl: LoadingController,
   work: () => Promise<T>,
-  _message = 'Saving…'
+  message = 'Saving…'
 ): Promise<T> {
-  return work();
+  return withBusyOverlay(loadingCtrl, work, message);
+}
+
+async function withBusyOverlay<T>(
+  loadingCtrl: LoadingController,
+  work: () => Promise<T>,
+  message: string
+): Promise<T> {
+  const loading = await loadingCtrl.create({
+    message,
+    spinner: 'crescent',
+    cssClass: 'alala-app-loading',
+    backdropDismiss: false,
+  });
+  await loading.present();
+  try {
+    return await work();
+  } finally {
+    try {
+      await loading.dismiss();
+    } catch {
+      /* ignore */
+    }
+  }
 }

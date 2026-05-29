@@ -52,7 +52,11 @@ export class StatisticsPage implements OnInit {
     totalCards: 0,
     /** Wrong answers in the selected period + tab (total questions − correct). */
     cardsMistaken: 0,
-    /** Sum of correct answers / sum of questions — shown as Record fraction. */
+    /** Total seconds spent in quiz sessions (Name That Memory + Category Match). */
+    totalPracticeSeconds: 0,
+    /** Game sessions completed in the selected period. */
+    sessionsPlayed: 0,
+    /** Sum of correct / questions (silhouettes tab fraction). */
     recordCorrect: 0,
     recordTotal: 0,
   };
@@ -941,6 +945,8 @@ export class StatisticsPage implements OnInit {
       avgTimePerCard: 0,
       totalCards: 0,
       cardsMistaken: 0,
+      totalPracticeSeconds: 0,
+      sessionsPlayed: 0,
       recordCorrect: 0,
       recordTotal: 0,
     };
@@ -993,11 +999,15 @@ export class StatisticsPage implements OnInit {
         matchedPairsTotal,
       };
 
+      const matchRate = tq > 0 ? Math.max(0, Math.min(100, Math.round((tc / tq) * 100))) : 0;
+
       this.overallStats = {
-        accuracy: tq > 0 ? Math.max(0, Math.min(100, Math.round((tc / tq) * 100))) : 0,
-        avgTimePerCard: totalMovesSum > 0 ? Number((totalTimeSecondsSum / totalMovesSum).toFixed(2)) : 0,
+        accuracy: matchRate,
+        avgTimePerCard: avgTimePerPairSeconds,
         totalCards: totalMovesSum,
         cardsMistaken: wrongAttemptsTotal,
+        totalPracticeSeconds: Math.round(totalTimeSecondsSum),
+        sessionsPlayed: tabSessions.length,
         recordCorrect: tc,
         recordTotal: tq,
       };
@@ -1012,6 +1022,7 @@ export class StatisticsPage implements OnInit {
       let missedItems = 0;
       let totalTimeSeconds = 0;
 
+      let totalTimeAll = 0;
       for (const s of tabSessions) {
         totalQuestions += s?.totalQuestions || 0;
         correctAnswers += s?.correctAnswers || 0;
@@ -1022,15 +1033,14 @@ export class StatisticsPage implements OnInit {
         } else {
           missedItems += Math.max(0, (s?.totalQuestions || 0) - (s?.correctAnswers || 0));
         }
-        totalTimeSeconds += s?.totalTime || 0;
+        totalTimeAll += s?.totalTime || 0;
       }
 
-      // Recall phase duration: average per session (seconds).
-      totalTimeSeconds = Number((totalTimeSeconds / Math.max(1, tabSessions.length)).toFixed(1));
       const studySetSize = Math.round(totalQuestions / Math.max(1, tabSessions.length));
-
-      // Weighted across sessions (total correct / total studied).
       const delayedRecallPercent = totalQuestions > 0 ? Math.round((correctAnswers / totalQuestions) * 100) : 0;
+      const avgTimePerItem =
+        totalQuestions > 0 ? Number((totalTimeAll / totalQuestions).toFixed(1)) : 0;
+      totalTimeSeconds = Number((totalTimeAll / Math.max(1, tabSessions.length)).toFixed(1));
 
       this.memoryRecallDisplay = {
         delayedRecallPercent,
@@ -1042,12 +1052,13 @@ export class StatisticsPage implements OnInit {
         totalTimeSeconds,
       };
 
-      // Reuse existing UI fields: accuracy donut + record fraction.
       this.overallStats = {
         accuracy: Math.max(0, Math.min(100, Math.round(delayedRecallPercent || 0))),
-        avgTimePerCard: totalQuestions > 0 ? Number((totalTimeSeconds / totalQuestions).toFixed(1)) : 0,
+        avgTimePerCard: avgTimePerItem,
         totalCards: totalQuestions,
         cardsMistaken: Math.max(0, totalQuestions - correctAnswers),
+        totalPracticeSeconds: Math.round(totalTimeAll),
+        sessionsPlayed: tabSessions.length,
         recordCorrect: correctAnswers,
         recordTotal: totalQuestions,
       };
@@ -1071,6 +1082,8 @@ export class StatisticsPage implements OnInit {
       avgTimePerCard: totalQuestions > 0 ? Number((totalTime / totalQuestions).toFixed(1)) : 0,
       totalCards: totalQuestions,
       cardsMistaken,
+      totalPracticeSeconds: Math.round(totalTime),
+      sessionsPlayed: tabSessions.length,
       recordCorrect: totalCorrect,
       recordTotal: totalQuestions,
     };

@@ -19,149 +19,26 @@
     
 
     <div class="cute-card contacts-card">
-      <div
-        class="card-header settings-ion-card-row card-header--trusted-chevron"
-        [class.card-header--busy]="contactsSectionToggleBusy"
-        (click)="toggleSection('contacts')">
-        <div class="header-content">
-          <div class="header-icon">
-            <ion-icon name="people-outline"></ion-icon>
-          </div>
-          <div class="header-text">
-            <h2>Trusted family</h2>
-            <p>Send an access invite</p>
-          </div>
+      <button
+        type="button"
+        class="trusted-family-open-btn"
+        *ngIf="showTrustedFamilyEntry"
+        (click)="openTrustedFamilyInviteModal()">
+        <div class="trusted-family-open-btn__icon">
+          <ion-icon name="people-outline"></ion-icon>
         </div>
-        <div class="expand-icon">
-          <ion-icon [name]="expandedSections['contacts'] ? 'chevron-up' : 'chevron-down'"></ion-icon>
+        <div class="trusted-family-open-btn__text">
+          <span class="trusted-family-open-btn__title">Trusted family</span>
+          <span class="trusted-family-open-btn__subtitle">Send an access invite</span>
         </div>
-      </div>
+        <ion-icon name="chevron-forward-outline" class="trusted-family-open-btn__chevron" aria-hidden="true"></ion-icon>
+      </button>
 
-      <div class="section-content section-content--trusted-tight" *ngIf="expandedSections['contacts']">
-        <div
-          class="trusted-family-section-loading"
-          *ngIf="trustedFamilySectionLoading"
-          aria-live="polite"
-          aria-busy="true">
-          <ion-spinner name="crescent"></ion-spinner>
-          <span>Loading…</span>
-        </div>
-        <div class="contacts-section contacts-section--trusted-family" *ngIf="canManageTrustedFamily && !trustedFamilySectionLoading">
-          <p class="trusted-family-empty" *ngIf="patientsForTrustedFamily.length === 0">
-            Add a patient from the <strong>Patients</strong> tab first.
-          </p>
-
-          <div class="trusted-family-context" *ngIf="patientsForTrustedFamily.length > 0">
-            <div class="trusted-family-context__ok" *ngIf="trustedFamilyPatientId">
-              <div class="trusted-family-context__avatar" aria-hidden="true">
-                <img *ngIf="trustedFamilyPatientPhotoUrl" [src]="trustedFamilyPatientPhotoUrl" alt="" />
-                <div *ngIf="!trustedFamilyPatientPhotoUrl" class="trusted-family-context__avatar-fallback">
-                  <ion-icon name="person-outline"></ion-icon>
-                </div>
-              </div>
-              <div class="trusted-family-context__body">
-                <span class="trusted-family-context__eyebrow">You're inviting for</span>
-                <span class="trusted-family-context__name">{{ trustedFamilyPatientLabel }}</span>
-                <button type="button" class="trusted-family-context__link" (click)="confirmGoToPatientsForSwitch()">
-                  Switch patient in Patients tab
-                </button>
-              </div>
-            </div>
-
-            <div class="trusted-family-context__pick" *ngIf="!trustedFamilyPatientId">
-              <p class="trusted-family-context__pick-text">
-                You have more than one patient. Open <strong>Patients</strong>, tap the patient you want to share, then
-                return here.
-              </p>
-              <ion-button
-                size="small"
-                fill="outline"
-                class="trusted-family-context__btn"
-                [disabled]="footerPatientsNavBusy"
-                (click)="confirmGoToPatientsForSwitch()">
-                <ion-spinner *ngIf="footerPatientsNavBusy" name="crescent"></ion-spinner>
-                <span *ngIf="!footerPatientsNavBusy">Open Patients</span>
-              </ion-button>
-            </div>
-          </div>
-
-          <div class="trusted-family-send" *ngIf="trustedFamilyPatientId">
-            <p class="trusted-family-send__steps">
-              Enter the email or phone they use for ALALA, then tap send. They accept the invite in the app.
-            </p>
-
-            <form (ngSubmit)="sendTrustedFamilyInvite()" #trustedFamilyForm="ngForm">
-              <div class="form-field form-field--lined">
-                <ion-label>Their email or phone</ion-label>
-                <div class="trusted-family-input-line">
-                  <ion-input
-                    type="text"
-                    inputmode="email"
-                    [(ngModel)]="trustedFamilyContact"
-                    name="trustedFamilyContact"
-                    placeholder="e.g. name@email.com or phone number"
-                    autocomplete="off">
-                  </ion-input>
-                </div>
-              </div>
-              <ion-button
-                expand="block"
-                type="submit"
-                class="cute-button trusted-family-send__submit alala-inline-busy"
-                [disabled]="trustedFamilyLoading || !trustedFamilyContact.trim()">
-                <span class="trusted-family-send__btn-inner">
-                  <ion-spinner *ngIf="trustedFamilyLoading" name="crescent"></ion-spinner>
-                  <ion-icon *ngIf="!trustedFamilyLoading" name="send-outline"></ion-icon>
-                  <span>{{ trustedFamilyLoading ? 'Sending…' : 'Send access invite' }}</span>
-                </span>
-              </ion-button>
-            </form>
-
-            <div class="trusted-family-access-stack-wrap" *ngIf="activeGrants.length > 0">
-              <span class="trusted-family-access-stack__label">With Access</span>
-              <button
-                type="button"
-                class="trusted-family-access-stack"
-                (click)="openTrustedFamilyAccessModal()"
-                aria-label="View who has access">
-                <span
-                  class="trusted-family-access-stack__circle"
-                  *ngFor="let slot of accessStackSlots; let i = index"
-                  [style.z-index]="i + 1">
-                  <img *ngIf="slot.type === 'photo'" [src]="slot.photoUrl" alt="" />
-                  <span *ngIf="slot.type === 'initials'" class="trusted-family-access-stack__initials">{{ slot.label }}</span>
-                  <span *ngIf="slot.type === 'more'" class="trusted-family-access-stack__more">{{ slot.label }}</span>
-                </span>
-              </button>
-            </div>
-
-            <div class="trusted-family-access-stack-wrap" *ngIf="pendingInvitesSent.length > 0">
-              <span class="trusted-family-access-stack__label">Pending</span>
-              <button
-                type="button"
-                class="trusted-family-access-stack"
-                (click)="openTrustedFamilyPendingModal()"
-                aria-label="View pending invitations">
-                <span
-                  class="trusted-family-access-stack__circle"
-                  *ngFor="let slot of pendingStackSlots; let i = index"
-                  [style.z-index]="i + 1">
-                  <img *ngIf="slot.type === 'photo'" [src]="slot.photoUrl" alt="" />
-                  <span *ngIf="slot.type === 'initials'" class="trusted-family-access-stack__initials">{{ slot.label }}</span>
-                  <span *ngIf="slot.type === 'more'" class="trusted-family-access-stack__more">{{ slot.label }}</span>
-                </span>
-              </button>
-            </div>
-          </div>
-
-        </div>
-
-        <div class="contacts-section" *ngIf="!canManageTrustedFamily">
-          <p class="trusted-family-hint">
-            Trusted family invitations are available on caregiver accounts. Trusted family members receive invites from
-            caregivers on their own Patients screen.
-          </p>
-        </div>
+      <div class="contacts-section contacts-section--hint" *ngIf="!showTrustedFamilyEntry">
+        <p class="trusted-family-hint">
+          Trusted family invitations are only available to the main caregiver of a patient. If a caregiver invited you,
+          open Patients to view or respond to invitations.
+        </p>
       </div>
     </div>
 
@@ -251,6 +128,103 @@
 
   </div>
 </ion-content>
+
+<!-- Trusted family — New Category modal style (Memory Cards) -->
+<div *ngIf="showTrustedFamilyInviteModal" class="modal-overlay settings-tf-modal" (click)="closeTrustedFamilyInviteModal()">
+  <div class="modal-content" (click)="$event.stopPropagation()">
+    <button class="modal-close" type="button" aria-label="Close" (click)="closeTrustedFamilyInviteModal()">
+      <ion-icon name="close-outline"></ion-icon>
+    </button>
+
+    <div class="modal-header">
+      <h1>Trusted family</h1>
+      <p>Invite a family member to view this patient's memories</p>
+    </div>
+
+    <div class="settings-tf-modal__loading" *ngIf="trustedFamilySectionLoading" aria-live="polite" aria-busy="true">
+      <ion-spinner name="crescent"></ion-spinner>
+      <span>Loading…</span>
+    </div>
+
+    <div class="modal-body" *ngIf="!trustedFamilySectionLoading">
+      <p class="settings-tf-modal__empty" *ngIf="patientsForTrustedFamily.length === 0">
+        Add a patient from the <strong>Patients</strong> tab first.
+      </p>
+
+      <p class="settings-tf-modal__hint" *ngIf="patientsForTrustedFamily.length > 0 && !trustedFamilyPatientId">
+        Open <strong>Patients</strong>, select a patient, then return here.
+        <button type="button" class="settings-tf-modal__link" (click)="confirmGoToPatientsForSwitch()">Open Patients</button>
+      </p>
+
+      <ng-container *ngIf="trustedFamilyPatientId">
+        <div class="form-group">
+          <label>INVITING FOR</label>
+          <div class="input-wrapper settings-tf-modal__patient">
+            <div class="settings-tf-modal__avatar" aria-hidden="true">
+              <img *ngIf="trustedFamilyPatientPhotoUrl" [src]="trustedFamilyPatientPhotoUrl" alt="" />
+              <ion-icon *ngIf="!trustedFamilyPatientPhotoUrl" name="person-outline"></ion-icon>
+            </div>
+            <span class="settings-tf-modal__patient-name">{{ trustedFamilyPatientLabel }}</span>
+            <button type="button" class="settings-tf-modal__link" (click)="confirmGoToPatientsForSwitch()">Switch</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>EMAIL OR PHONE</label>
+          <div class="input-wrapper">
+            <ion-icon name="mail-outline"></ion-icon>
+            <input
+              type="text"
+              inputmode="email"
+              [(ngModel)]="trustedFamilyContact"
+              name="trustedFamilyContact"
+              placeholder="Email or phone number"
+              autocomplete="off" />
+          </div>
+        </div>
+
+        <div class="settings-tf-modal__access" *ngIf="activeGrants.length > 0">
+          <button
+            type="button"
+            class="settings-tf-modal__access-link"
+            (click)="openTrustedFamilyAccessModal()"
+            aria-label="View who has access">
+            With access
+          </button>
+          <button
+            type="button"
+            class="trusted-family-access-stack"
+            (click)="openTrustedFamilyAccessModal()"
+            aria-label="View who has access">
+            <span
+              class="trusted-family-access-stack__circle"
+              *ngFor="let slot of accessStackSlots; let i = index"
+              [style.z-index]="i + 1">
+              <img *ngIf="slot.type === 'photo'" [src]="slot.photoUrl" alt="" />
+              <ion-icon *ngIf="slot.type === 'icon'" name="person-outline" aria-hidden="true"></ion-icon>
+              <span *ngIf="slot.type === 'more'" class="trusted-family-access-stack__more">{{ slot.label }}</span>
+            </span>
+          </button>
+        </div>
+      </ng-container>
+    </div>
+
+    <div class="modal-buttons alala-modal-actions" *ngIf="!trustedFamilySectionLoading && trustedFamilyPatientId">
+      <button type="button" class="back-button" (click)="closeTrustedFamilyInviteModal()">CANCEL</button>
+      <button
+        type="button"
+        class="save-button alala-inline-busy"
+        (click)="sendTrustedFamilyInvite()"
+        [disabled]="trustedFamilyLoading || !trustedFamilyContact.trim()">
+        <ion-spinner *ngIf="trustedFamilyLoading" name="crescent"></ion-spinner>
+        <span>{{ trustedFamilyLoading ? 'Sending…' : 'SEND INVITE' }}</span>
+      </button>
+    </div>
+    <div class="modal-buttons alala-modal-actions" *ngIf="!trustedFamilySectionLoading && !trustedFamilyPatientId">
+      <button type="button" class="back-button" (click)="closeTrustedFamilyInviteModal()">CLOSE</button>
+    </div>
+  </div>
+</div>
 
 <div
   *ngIf="showTrustedFamilyAccessModal"

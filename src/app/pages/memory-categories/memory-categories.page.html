@@ -12,7 +12,7 @@
       </div>
       <div gh-center>
         <div class="app-header__body">
-          <h1 class="app-header__title">Memory Categories</h1>
+          <h1 class="app-header__title">Memory Cards</h1>
           <p class="app-header__subtitle">Open a folder to see your cards</p>
         </div>
       </div>
@@ -144,7 +144,10 @@
 
       <div class="modal-buttons alala-modal-actions">
         <button class="back-button" (click)="closeAddCategoryModal()">CANCEL</button>
-        <button class="save-button" (click)="saveNewCategory()">SAVE</button>
+        <button class="save-button alala-inline-busy" (click)="saveNewCategory()" [disabled]="saveCategoryBusy">
+          <ion-spinner *ngIf="saveCategoryBusy" name="crescent"></ion-spinner>
+          <span>{{ saveCategoryBusy ? 'Saving…' : 'SAVE' }}</span>
+        </button>
       </div>
     </div>
   </div>
@@ -157,6 +160,7 @@
       </button>
       <div class="modal-header">
         <h1>Edit Category</h1>
+        <p>Name your category and optionally add a description</p>
       </div>
       <div class="modal-body">
         <div class="form-group">
@@ -166,10 +170,20 @@
             <input [(ngModel)]="editCategoryName" placeholder="Category name" type="text" />
           </div>
         </div>
+        <div class="form-group">
+          <label>DESCRIPTION</label>
+          <div class="input-wrapper">
+            <ion-icon name="document-text-outline"></ion-icon>
+            <input
+              [(ngModel)]="editCategoryDescription"
+              placeholder="Description (optional)"
+              type="text" />
+          </div>
+        </div>
       </div>
       <div class="modal-buttons alala-modal-actions">
         <button class="back-button" (click)="closeEditCategoryModal()">CANCEL</button>
-        <button class="save-button" (click)="saveEditedCategory()">SAVE</button>
+        <button class="save-button" (click)="saveEditedCategory()" [disabled]="!editCategoryHasChanges">SAVE</button>
       </div>
     </div>
   </div>

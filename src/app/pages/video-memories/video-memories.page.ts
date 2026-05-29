@@ -220,11 +220,15 @@ export class VideoMemoriesPage implements OnInit, AfterViewInit, OnDestroy {
   /** Set of selected video IDs */
   selectedVideos: Set<string> = new Set();
   showHeaderMenu = false;
-  readonly videosPageSize = 7;
+  readonly videosListPageSize = 7;
+  readonly videosGridPageSize = 12;
   visibleVideoCount = 7;
 
   /** Row “⋯” menu (list layout): which video id’s menu is open. */
   openRowMenuVideoId: string | null = null;
+
+  /** Caregiver layout: list (default) or 3-column grid. */
+  viewMode: 'list' | 'grid' = 'list';
 
   // ─────────────────────────────────────────────────────────────────────────────
   // EDIT MODAL STATE
@@ -238,6 +242,13 @@ export class VideoMemoriesPage implements OnInit, AfterViewInit, OnDestroy {
   
   /** Video being edited */
   videoBeingEdited: VideoView | null = null;
+
+  get canSaveVideoEdit(): boolean {
+    if (!this.videoBeingEdited || this.uploadInProgress) return false;
+    const next = (this.editVideoTitle || '').trim();
+    const prev = ((this.videoBeingEdited?.label as string) || '').trim();
+    return next !== prev;
+  }
 
   // ─────────────────────────────────────────────────────────────────────────────
   // PLACEHOLDER IMAGE (for videos without a thumbnail)
@@ -276,9 +287,51 @@ export class VideoMemoriesPage implements OnInit, AfterViewInit, OnDestroy {
     return this.videos.slice(0, this.visibleVideoCount);
   }
 
+  /** List shows 7 at a time; caregiver grid shows 12 (3×4). */
+  get effectiveVideosPageSize(): number {
+    if (this.isPatientMode) return this.videos.length || this.videosGridPageSize;
+    return this.viewMode === 'grid' ? this.videosGridPageSize : this.videosListPageSize;
+  }
+
+  get isThumbGridView(): boolean {
+    return this.isPatientMode || this.viewMode === 'grid';
+  }
+
+  setViewMode(mode: 'list' | 'grid'): void {
+    if (this.isPatientMode || this.viewMode === mode) return;
+    this.viewMode = mode;
+    this.closeRowVideoMenu();
+    this.applyVisibleCountForCurrentLayout();
+    try {
+      localStorage.setItem('videoMemoriesViewMode', mode);
+    } catch {
+      /* ignore */
+    }
+    this.cdr.detectChanges();
+  }
+
+  /** Cap or expand visible rows when layout changes (unless user already shows all). */
+  private applyVisibleCountForCurrentLayout(): void {
+    const total = this.videos.length;
+    if (total === 0) {
+      this.visibleVideoCount = 0;
+      return;
+    }
+    if (this.isPatientMode) {
+      this.visibleVideoCount = total;
+      return;
+    }
+    const pageSize = this.effectiveVideosPageSize;
+    if (this.visibleVideoCount >= total) {
+      this.visibleVideoCount = total;
+      return;
+    }
+    this.visibleVideoCount = Math.min(pageSize, total);
+  }
+
   get showVideosListToggle(): boolean {
     if (this.isPatientMode) return false;
-    return this.videos.length > this.videosPageSize;
+    return this.videos.length > this.effectiveVideosPageSize;
   }
 
   get videosListToggleLabel(): string {
@@ -287,9 +340,12 @@ export class VideoMemoriesPage implements OnInit, AfterViewInit, OnDestroy {
 
   toggleVideosList(): void {
     if (this.visibleVideoCount < this.videos.length) {
-      this.visibleVideoCount = Math.min(this.visibleVideoCount + this.videosPageSize, this.videos.length);
+      this.visibleVideoCount = Math.min(
+        this.visibleVideoCount + this.effectiveVideosPageSize,
+        this.videos.length
+      );
     } else {
-      this.visibleVideoCount = Math.min(this.videosPageSize, this.videos.length);
+      this.visibleVideoCount = Math.min(this.effectiveVideosPageSize, this.videos.length);
     }
     this.cdr.detectChanges();
   }
@@ -312,7 +368,11 @@ export class VideoMemoriesPage implements OnInit, AfterViewInit, OnDestroy {
   @HostListener('document:click', ['$event'])
   onDocumentClick(ev: MouseEvent): void {
     const t = ev.target as HTMLElement | null;
-    if (this.openRowMenuVideoId && !t?.closest?.('.video-list__actions')) {
+    if (
+      this.openRowMenuVideoId &&
+      !t?.closest?.('.video-list__actions') &&
+      !t?.closest?.('.video-list__thumb-menu')
+    ) {
       this.openRowMenuVideoId = null;
     }
     if (this.showHeaderMenu && !t?.closest?.('.header-menu-wrap')) {
@@ -349,7 +409,7 @@ export class VideoMemoriesPage implements OnInit, AfterViewInit, OnDestroy {
       /* ignore */
     }
     const el = ev.target as HTMLElement | null;
-    if (el?.closest?.('.video-list__actions')) return;
+    if (el?.closest?.('.video-list__actions') || el?.closest?.('.video-list__thumb-menu')) return;
     if (el?.closest?.('.video-list__pick')) return;
     const index = this.videos.findIndex(v => v.id === video?.id);
     if (index < 0) return;
@@ -460,6 +520,17 @@ export class VideoMemoriesPage implements OnInit, AfterViewInit, OnDestroy {
   async ngOnInit() {
     // Load patient mode from storage
     this.syncPatientMode();
+    try {
+      const saved = localStorage.getItem('videoMemoriesViewMode');
+      if (saved === 'grid' || saved === 'list') {
+        this.viewMode = saved;
+        if (saved === 'grid') {
+          this.visibleVideoCount = this.videosGridPageSize;
+        }
+      }
+    } catch {
+      /* ignore */
+    }
     
     // Listen for patient mode changes
     this.patientModeListener = (e: any) => {
@@ -612,14 +683,36 @@ export class VideoMemoriesPage implements OnInit, AfterViewInit, OnDestroy {
         };
       });
 
-      // Check if the list actually changed
-      const videosChanged = this.haveVideosChanged(this.videos, firebaseVideos);
+      const sortedFirebase = firebaseVideos.sort((a, b) => b.createdAt - a.createdAt);
+      const fbIds = new Set(sortedFirebase.map((v) => v.id));
+      const pendingLocal = this.videos.filter((v) => v.id && !fbIds.has(v.id));
+      const merged = [...sortedFirebase, ...pendingLocal].sort((a, b) => b.createdAt - a.createdAt);
+
+      const videosChanged = this.haveVideosChanged(this.videos, merged);
       if (!videosChanged) return;
 
-      // Update the list (sorted newest-first)
-      this.videos = firebaseVideos.sort((a, b) => b.createdAt - a.createdAt);
-      if (this.visibleVideoCount > this.videos.length) {
-        this.visibleVideoCount = Math.min(this.videosPageSize, this.videos.length);
+      const prevCount = this.videos.length;
+      this.videos = merged;
+      if (this.videos.length === 0) {
+        this.isSelectionMode = false;
+        this.selectedVideos.clear();
+        this.showHeaderMenu = false;
+      }
+      if (merged.length > prevCount) {
+        const pageSize = this.effectiveVideosPageSize;
+        if (this.visibleVideoCount > pageSize) {
+          if (this.visibleVideoCount >= prevCount) {
+            this.visibleVideoCount = merged.length;
+          }
+        } else if (prevCount < pageSize && this.visibleVideoCount >= prevCount) {
+          this.visibleVideoCount = merged.length;
+        } else {
+          this.visibleVideoCount = Math.min(this.visibleVideoCount, pageSize);
+        }
+      } else if (this.visibleVideoCount > this.videos.length) {
+        this.visibleVideoCount = Math.min(this.effectiveVideosPageSize, this.videos.length);
+      } else if (prevCount === 0 && this.videos.length > 0) {
+        this.applyVisibleCountForCurrentLayout();
       }
       
       // Rebuild the display list
@@ -1116,30 +1209,52 @@ export class VideoMemoriesPage implements OnInit, AfterViewInit, OnDestroy {
     const file = this.pendingUploadFile;
     const label = (this.uploadTitleValue || '').trim() || undefined;
     this.uploadInProgress = true;
+    this.showUploadTitleModal = false;
+    this.clearVideoPreview();
+    this.cdr.detectChanges();
 
     try {
-      await withSavingSpinner(
-        this.loadingCtrl,
-        async () => {
-          await this.saveVideoFile(file, label);
-        },
-        'Uploading video…'
-      );
-
+      const saved = await this.saveVideoFile(file, label);
+      this.insertVideoAtTop(saved);
       this.pendingUploadFile = null;
       this.uploadTitleValue = '';
-      this.showUploadTitleModal = false;
-      this.clearVideoPreview();
       this.cdr.detectChanges();
-
-      await this.notifyUser('Video saved successfully.', 'Saved');
+      await this.notifyUser('Video uploaded successfully.', 'Saved');
     } catch (error) {
       console.error('Failed to save video:', error);
       const msg = error instanceof Error ? error.message : 'Video upload failed. Please try again.';
       await this.notifyUser(msg, "Couldn't save");
     } finally {
       this.uploadInProgress = false;
+      this.cdr.detectChanges();
     }
+  }
+
+  /** Show a newly saved clip at the top of the list immediately. */
+  private insertVideoAtTop(video: VideoView): void {
+    if (!video?.id) return;
+    if (this.videos.some((v) => v.id === video.id)) return;
+
+    this.videos.unshift(video);
+    const pageSize = this.effectiveVideosPageSize;
+    if (this.videos.length > pageSize) {
+      this.visibleVideoCount = Math.min(this.visibleVideoCount, pageSize);
+    } else {
+      this.visibleVideoCount = this.videos.length;
+    }
+    this.rebuildDisplay();
+    this.prepareProgress();
+
+    if (!video.poster && video.src) {
+      void this.generateThumbnailFromVideo(video.src).then((dataUrl) => {
+        if (dataUrl) {
+          video.poster = dataUrl;
+          this.cdr.detectChanges();
+        }
+      }).catch(() => {});
+    }
+
+    this.cdr.detectChanges();
   }
 
   private isUserCancelled(error: unknown): boolean {
@@ -2405,7 +2520,7 @@ export class VideoMemoriesPage implements OnInit, AfterViewInit, OnDestroy {
 
   private async notifyUser(
     message: string,
-    title: 'Saved' | 'Deleted' | "Couldn't save" | "Couldn't open" | 'Please check' | 'Notice' = 'Notice'
+    title: 'Saved' | 'Deleted' | "Couldn't save" | "Couldn't open" | 'Please check' | '' = ''
   ): Promise<void> {
     await this.confirmService.notify(message, title);
   }
@@ -2422,7 +2537,7 @@ export class VideoMemoriesPage implements OnInit, AfterViewInit, OnDestroy {
             : 'Saved'
           : color === 'warning'
             ? 'Please check'
-            : 'Notice';
+            : '';
     await this.notifyUser(message, title);
   }
 }

@@ -366,7 +366,7 @@ export class HomePage implements OnInit, OnDestroy {
         this.router.navigate(['/brain-game-category', 'name-that-memory']);
         break;
       case 'category-match':
-        this.router.navigate(['/brain-game-category', 'category-match']);
+        void this.router.navigate(['/category-match']);
         break;
       case 'memory-matching':
         this.router.navigate(['/memory-matching']);
@@ -375,9 +375,8 @@ export class HomePage implements OnInit, OnDestroy {
         this.router.navigate(['/color-sequence']);
         break;
       default:
-        
+        break;
     }
   }
 
-  // Toasts removed for defense UI consistency (use consistent modals instead).
 }

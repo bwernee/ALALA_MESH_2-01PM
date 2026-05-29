@@ -179,6 +179,37 @@
   width: 100%;
 }
 
+.cm-loading {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #64748b;
+  font-size: 15px;
+  font-weight: 600;
+
+  ion-spinner {
+    --color: var(--app-primary);
+    width: 36px;
+    height: 36px;
+  }
+}
+
+.cm-requirements {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #475569;
+}
+
 .instruction-list {
   margin: 0 0 16px;
   padding-left: 18px;
@@ -196,6 +227,17 @@
 
 
 /* Play layout: theme/game-quiz-layout.shared.scss */
+
+:host .options-grid--stack-three {
+  grid-template-columns: 1fr;
+  gap: 10px;
+
+  .option-button:not(.skip-card) {
+    grid-column: auto;
+    min-height: 48px;
+    max-height: none;
+  }
+}
 
 @import '../../../theme/game-complete-overlay.shared.scss';
 

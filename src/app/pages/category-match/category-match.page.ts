@@ -20,6 +20,11 @@ import { ProgressPage } from '../progress/progress.page';
 import { AlertController, ModalController, Platform } from '@ionic/angular';
 import { ConfirmService } from '../../services/confirm.service';
 import { PatientModeService } from '../../services/patient-mode.service';
+import {
+  CATEGORY_MATCH_MIN_PER_CATEGORY,
+  CATEGORY_MATCH_NOT_ENOUGH_MESSAGE,
+  evaluateCategoryMatchReadiness,
+} from '../../utils/category-match-readiness.util';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TYPE DEFINITIONS
@@ -74,6 +79,10 @@ interface RawCustomCard {
 // Local storage keys for custom categories
 const CATEGORIES_KEY = 'alala_custom_categories_v1';
 const CARDS_PREFIX = 'alala_cards_';
+/** Session is always 10 rounds (with reuse when needed). */
+const SESSION_ROUNDS = 10;
+/** Fixed answer choices for Category Match. */
+const BUILTIN_CATEGORY_OPTIONS = ['People', 'Places', 'Objects'] as const;
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // COMPONENT
@@ -112,6 +121,17 @@ export class CategoryMatchPage implements OnInit, OnDestroy {
     custom: Record<string, number> 
   } = { people: 0, places: 0, objects: 0, custom: {} };
 
+  /** Shown while Firebase + local cards are loading. */
+  cardsLoading = true;
+
+  /** Per-category counts for the not-enough screen. */
+  requirementCounts = { people: 0, places: 0, objects: 0 };
+
+  readonly minPerCategory = CATEGORY_MATCH_MIN_PER_CATEGORY;
+  readonly notEnoughMessage = CATEGORY_MATCH_NOT_ENOUGH_MESSAGE;
+
+  private initialCardsPrimed = false;
+
   // ─────────────────────────────────────────────────────────────────────────────
   // GAME DATA
   // ─────────────────────────────────────────────────────────────────────────────
@@ -142,7 +162,7 @@ export class CategoryMatchPage implements OnInit, OnDestroy {
   currentQuestion = 0;
   
   /** Total questions in this game session */
-  totalQuestions = 10;
+  totalQuestions = SESSION_ROUNDS;
   
   /** Pila na ka sakto nga tubag */
   correctAnswers = 0;
@@ -178,6 +198,11 @@ export class CategoryMatchPage implements OnInit, OnDestroy {
   /** Mga labels nga na-pangutana na (para di mausab) */
   private askedLabels = new Set<string>();
 
+  /** Pre-generated 10-round schedule for this session (cards can repeat). */
+  private sessionDeck: GameCard[] = [];
+  private sessionDeckIndex = 0;
+  private lastDeckKey = '';
+
   /** Timestamp when the game started (for total duration tracking). */
   private gameStartTime = 0;
 
@@ -204,14 +229,16 @@ export class CategoryMatchPage implements OnInit, OnDestroy {
   /** True while navigating away — suppress How to play after Leave / back. */
   private navigatingAway = false;
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // DEFAULT CATEGORIES (fallback when there aren't enough categories)
-  // ─────────────────────────────────────────────────────────────────────────────
-  
-  private readonly DEFAULT_CATEGORIES = ['People', 'Places', 'Objects', 'Events'];
+  private endingGame = false;
+
+  // NOTE: No default/fake categories. All choices must come from uploaded flashcards only.
 
   /** Firebase subscription cleanup function */
   private gcUnsub?: any;
+
+  private readonly onFlashcardDeleted = (): void => {
+    this.refreshGameCardsAfterDeletion();
+  };
 
   constructor(
     private router: Router,
@@ -236,27 +263,39 @@ export class CategoryMatchPage implements OnInit, OnDestroy {
     this.loadUserCategories();
 
     void this.primeFromFirebaseOnce().then(() => {
+      this.initialCardsPrimed = true;
+      this.cardsLoading = false;
       this.computeCounts();
       this.applyRouteSelectionFromParams();
-      // Refresh cards after Firebase without resetting an active round.
-      if (!this.navigatingAway && this.showIntro) {
+      if (!this.navigatingAway) {
         this.setupNewRun();
       }
     });
+
+    window.addEventListener('flashcard-deleted', this.onFlashcardDeleted);
+    window.addEventListener('card-deleted', this.onFlashcardDeleted);
   }
 
   ngOnDestroy(): void {
     try { this.gcUnsub?.(); } catch {}
     try { this.hwBackSub?.unsubscribe(); } catch {}
+    window.removeEventListener('flashcard-deleted', this.onFlashcardDeleted);
+    window.removeEventListener('card-deleted', this.onFlashcardDeleted);
   }
 
   ionViewWillEnter() {
     this.navigatingAway = false;
     this.loadUserCategories();
-    this.computeCounts();
-    this.applyRouteSelectionFromParams();
-    // Always restart when returning to the game.
-    this.setupNewRun();
+
+    if (this.initialCardsPrimed) {
+      this.computeCounts();
+      this.applyRouteSelectionFromParams();
+      if (this.shouldStartFreshRun()) {
+        this.setupNewRun();
+      }
+    } else {
+      this.cardsLoading = true;
+    }
 
     // Hardware back button confirmation.
     try {
@@ -324,29 +363,48 @@ export class CategoryMatchPage implements OnInit, OnDestroy {
   // GAME SETUP
   // ═══════════════════════════════════════════════════════════════════════════════
 
+  private shouldStartFreshRun(): boolean {
+    return (
+      !this.showGameComplete &&
+      !this.showResult &&
+      this.sessionItems.length === 0 &&
+      this.currentQuestion === 0 &&
+      !this.currentCard
+    );
+  }
+
   /**
    * Mag-initialize ug bag-o nga game run
    * - Mag-load ug tanan nga cards
    * - Mag-filter base sa gipili nga category
    * - Mag-reset sa tanan nga game state
-   * - Starts the first question
+   * - Starts the first question when requirements are met
    */
   private setupNewRun() {
-    // Load all cards and categories
+    if (!this.initialCardsPrimed) return;
+
     this.loadAllCardsAndCategories();
-    
-    // Filter cards based on the selection
-    if (!this.selectedFilter) {
-      // Default experience: use ALL builtin sets together (people/places/objects)
-      const allowed = new Set(['people', 'places', 'objects']);
-      this.gameCards = this.gameCards.filter(c => allowed.has(this.normalizeCategoryForStorage(c.category)));
-    } else {
-      this.filterCardsBySelection();
+    this.applyBuiltinCardFilter();
+
+    const uniqueCards = this.uniqueCardsForSession(this.gameCards);
+    const readiness = evaluateCategoryMatchReadiness(uniqueCards);
+    this.requirementCounts = {
+      people: readiness.people,
+      places: readiness.places,
+      objects: readiness.objects,
+    };
+
+    if (!readiness.ready) {
+      this.gameCards = [];
+      this.totalQuestions = 0;
+      this.showIntro = false;
+      this.currentCard = null;
+      this.sessionDeck = [];
+      return;
     }
 
-    // Set total questions (max 10, bounded by unique labels)
-    const uniqueCount = new Set(this.gameCards.map(c => c.label.toLowerCase())).size;
-    this.totalQuestions = Math.min(10, Math.max(uniqueCount, 0));
+    this.gameCards = uniqueCards;
+    this.totalQuestions = SESSION_ROUNDS;
 
     // Reset all game state
     this.currentCard = null;
@@ -360,14 +418,19 @@ export class CategoryMatchPage implements OnInit, OnDestroy {
     this.showGameComplete = false;
     this.shouldCompleteAfterResult = false;
     this.askedLabels.clear();
+    this.sessionDeck = [];
+    this.sessionDeckIndex = 0;
+    this.lastDeckKey = '';
     this.sessionItems = [];
     this.gameStartTime = Date.now();
     this.questionStartTime = 0;
     this.recordedThisQuestion = false;
-    this.showIntro = true;
+    this.endingGame = false;
+    this.showIntro = false;
+    this.introScheduleGen++;
 
-    // Single intro: coalesce ionView + Firebase completion scheduling the same run.
-    this.scheduleHowToPlayIntro();
+    this.buildSessionDeck();
+    this.startNewQuestion();
   }
 
   private scheduleHowToPlayIntro(): void {
@@ -382,6 +445,7 @@ export class CategoryMatchPage implements OnInit, OnDestroy {
   startGameFromIntro() {
     this.showIntro = false;
     if (this.gameCards.length > 0 && this.totalQuestions > 0) {
+      this.buildSessionDeck();
       this.startNewQuestion();
     }
   }
@@ -396,12 +460,12 @@ export class CategoryMatchPage implements OnInit, OnDestroy {
     let ok = false;
     try {
       ok = await this.confirmService.confirm({
-        title: 'How to play',
+        title: 'Ready to play?',
         message: [
           'Read this first:',
           '',
           '• Look at the photo.',
-          '• Tap the correct category (People, Places, Objects).',
+          '• Tap People, Places, or Objects.',
           '• No timer. Take your time.',
         ].join('\n'),
         confirmText: 'Start',
@@ -463,19 +527,29 @@ export class CategoryMatchPage implements OnInit, OnDestroy {
       this.gcUnsub?.();
       
       this.gcUnsub = this.firebaseService.subscribeToGameFlashcards((cards) => {
-        // Mag-map sa Firebase cards ngadto sa GameCard format
         this.firebaseCards = (cards || []).map((c: any) => ({
           id: c.id,
           label: c.label,
           image: c.image || c.src || '',
-          category: (c.category || '').toString()
+          category: (c.category || '').toString(),
         }));
-        
-        // I-cache locally para offline use
+
         this.cacheGameCardsLocally(this.firebaseCards);
-        
-        // Refresh the card list
-        this.loadAllCardsAndCategories();
+
+        const midGame =
+          this.sessionItems.length > 0 ||
+          this.showResult ||
+          this.showGameComplete ||
+          (this.currentQuestion > 0 && !!this.currentCard);
+
+        if (midGame) {
+          this.refreshGameCardsAfterDeletion();
+          return;
+        }
+
+        if (!this.navigatingAway && this.initialCardsPrimed) {
+          this.setupNewRun();
+        }
       });
     } catch (e) {
       console.error('Failed to attach Firebase flashcards:', e);
@@ -487,17 +561,40 @@ export class CategoryMatchPage implements OnInit, OnDestroy {
     try {
       const initial = await (this.firebaseService as any).getGameFlashcardsOnce?.();
       if (Array.isArray(initial) && initial.length > 0) {
-        this.firebaseCards = initial as any;
-      } else {
-        // Fallback sa cached cards
-        const cached = (this.firebaseService as any).getCachedGameFlashcards?.() || [];
-        if (cached.length > 0) {
-          this.firebaseCards = cached as any;
-        }
+        this.firebaseCards = this.mapFirebaseRows(initial);
+        return;
       }
-    } catch {}
-    // Do not start the game here — route params (builtin/custom) may not be applied yet.
-    // `applyRouteSelectionFromParams()` calls `setupNewRun()` once selection is known.
+    } catch {
+      /* fall through to cache */
+    }
+
+    const cached = this.loadCachedFirebaseCards();
+    if (cached.length > 0) {
+      this.firebaseCards = cached;
+    }
+  }
+
+  private mapFirebaseRows(rows: any[]): GameCard[] {
+    return (rows || []).map((c: any) => ({
+      id: c.id,
+      label: c.label,
+      image: c.image || c.src || '',
+      category: (c.category || '').toString(),
+    }));
+  }
+
+  private loadCachedFirebaseCards(): GameCard[] {
+    try {
+      const user = this.firebaseService.getCurrentUser();
+      const uid = user?.uid || localStorage.getItem('userId') || 'anon';
+      const raw = localStorage.getItem(`categoryMatchCache_${uid}`);
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return [];
+      return this.mapFirebaseRows(arr).filter((c) => !!c.label && !!c.image);
+    } catch {
+      return [];
+    }
   }
 
   // ═══════════════════════════════════════════════════════════════════════════════
@@ -538,10 +635,10 @@ export class CategoryMatchPage implements OnInit, OnDestroy {
     // Helper function para mu-add ug card
     const pushCard = (r: RawCard, fallbackCategory: string | null) => {
       const label = (r.label || r.name || '').toString().trim();
-      const image = (r.image ?? r.photoUrl ?? r.photo ?? r.imagePath ?? '').toString();
+      const image = (r.image ?? r.photoUrl ?? r.photo ?? r.imagePath ?? '').toString().trim();
       const rawCat = (r.category ?? fallbackCategory ?? '').toString().trim();
       const cat = this.normalizeCategoryForStorage(rawCat) || 'uncategorized';
-      if (!label) return;
+      if (!label || !image) return;
       
       // Skip duplicates
       const key = `${label.toLowerCase()}::${image}::${cat}`;
@@ -580,24 +677,10 @@ export class CategoryMatchPage implements OnInit, OnDestroy {
 
     this.gameCards = merged;
 
-    // Build the allCategories list (used for wrong-answer options)
-    // For Category Match, keep options simple (People/Places/Objects) when no filter is selected.
-    const builtinDisplay = ['People', 'Places', 'Objects'];
-    if (!this.selectedFilter) {
-      this.allCategories = builtinDisplay.slice(0);
-    } else {
-      const userCats = Array.from(
-        new Set(
-          merged.map(c => this.displayCategory(c.category)).filter(Boolean)
-        )
-      );
-      const mergedCats = Array.from(new Set([
-        ...userCats,
-        ...customDisplayCats,
-        ...this.DEFAULT_CATEGORIES
-      ]));
-      this.allCategories = mergedCats.slice(0);
-    }
+    // Build the allCategories list (used for wrong-answer options) — uploaded only.
+    this.allCategories = Array.from(
+      new Set(merged.map((c) => this.displayCategory(c.category)).filter(Boolean))
+    );
   }
 
   /** Compute card counts for all categories */
@@ -713,58 +796,165 @@ export class CategoryMatchPage implements OnInit, OnDestroy {
 
   /**
    * Mag-generate ug bag-o nga pangutana
-   * - Magpili ug random unasked card
-   * - Maghimo ug 4 ka category options (1 sakto + 3 sayop)
-   * - Shuffles options randomly
+   * - Magpili ug random card gikan sa session deck
+   * - Always shows People, Places, and Objects as choices
    */
   private startNewQuestion() {
-    // End the game if needed
     if (this.currentQuestion >= this.totalQuestions || this.gameCards.length === 0) {
       this.endGame();
       return;
     }
 
-    this.currentQuestion += 1;
+    this.currentQuestion = this.sessionItems.length + 1;
 
-    // Pick a random card that hasn't been asked yet
-    const pool = this.gameCards.filter(c => !this.askedLabels.has(c.label));
-    const card = (pool.length ? pool : this.gameCards)[
-      Math.floor(Math.random() * (pool.length ? pool.length : this.gameCards.length))
-    ];
-    this.askedLabels.add(card.label);
+    if (!this.sessionDeck.length) {
+      this.buildSessionDeck();
+    }
+    const card = this.sessionDeck[this.sessionDeckIndex] || this.sessionDeck[0];
+    this.sessionDeckIndex = Math.min(this.sessionDeckIndex + 1, this.sessionDeck.length);
     this.currentCard = card;
     this.questionStartTime = Date.now();
     this.recordedThisQuestion = false;
 
-    // Maghimo ug sayop nga category options
-    const correctDisplay = this.displayCategory(card.category);
-    const otherCats = this.allCategories.filter(c => 
-      this.normalizeToken(c) !== this.normalizeToken(correctDisplay)
-    );
+    this.options = this.shuffle([...BUILTIN_CATEGORY_OPTIONS]);
 
-    // Filter out categories that are too similar to the correct one
-    const filtered = otherCats.filter(c => !this.isSimilar(c, correctDisplay));
-    const poolCats = this.shuffle([...filtered]);
-
-    // Add default categories if we don't have enough distractors
-    const defaultFillers = this.DEFAULT_CATEGORIES
-      .filter(dc => this.normalizeToken(dc) !== this.normalizeToken(correctDisplay))
-      .filter(dc => !this.isSimilar(dc, correctDisplay));
-    while (poolCats.length < 3 && defaultFillers.length > 0) {
-      const next = defaultFillers.shift()!;
-      if (!poolCats.some(x => this.normalizeToken(x) === this.normalizeToken(next))) {
-        poolCats.push(next);
-      }
-    }
-
-    // Maghimo ug mag-shuffle sa final options
-    const four = [correctDisplay, ...poolCats.slice(0, 3)];
-    this.options = this.shuffle(four);
-    
-    // Reset result state
     this.showResult = false;
     this.isCorrect = false;
     this.shouldCompleteAfterResult = false;
+  }
+
+  private cardSessionKey(card: GameCard | null | undefined): string {
+    if (!card) return '';
+    return `${(card.label || '').trim().toLowerCase()}::${(card.image || '').trim()}::${(card.category || '').trim().toLowerCase()}`;
+  }
+
+  private applyBuiltinCardFilter(): void {
+    if (!this.selectedFilter) {
+      const allowed = new Set(['people', 'places', 'objects']);
+      this.gameCards = this.gameCards.filter((c) => allowed.has(this.normalizeCategoryForStorage(c.category)));
+    } else {
+      this.filterCardsBySelection();
+    }
+  }
+
+  /** Drop deleted memory cards from the active game immediately. */
+  private refreshGameCardsAfterDeletion(): void {
+    if (this.navigatingAway || this.showGameComplete) return;
+
+    this.loadAllCardsAndCategories();
+    this.applyBuiltinCardFilter();
+    this.computeCounts();
+
+    const uniqueCards = this.uniqueCardsForSession(this.gameCards);
+    const readiness = evaluateCategoryMatchReadiness(uniqueCards);
+    this.requirementCounts = {
+      people: readiness.people,
+      places: readiness.places,
+      objects: readiness.objects,
+    };
+
+    if (!readiness.ready) {
+      this.gameCards = [];
+      this.totalQuestions = 0;
+      this.sessionDeck = [];
+      this.currentCard = null;
+      this.showIntro = false;
+      this.showResult = false;
+      this.showGameComplete = false;
+      return;
+    }
+
+    this.gameCards = uniqueCards;
+
+    const validKeys = new Set(this.gameCards.map((c) => this.cardSessionKey(c)));
+    this.sessionDeck = this.sessionDeck.filter((c) => validKeys.has(this.cardSessionKey(c)));
+
+    if (this.currentCard && !validKeys.has(this.cardSessionKey(this.currentCard))) {
+      if (this.showResult) {
+        this.showResult = false;
+      }
+      if (!this.showIntro && !this.showGameComplete) {
+        if (!this.sessionDeck.length) {
+          this.buildSessionDeck();
+        }
+        this.startNewQuestion();
+      }
+    }
+  }
+
+  private uniqueCardsForSession(cards: GameCard[]): GameCard[] {
+    const out: GameCard[] = [];
+    const seen = new Set<string>();
+    for (const c of cards || []) {
+      const k = `${(c.label || '').trim().toLowerCase()}::${(c.image || '').trim()}::${(c.category || '').trim().toLowerCase()}`;
+      if (!k || seen.has(k)) continue;
+      seen.add(k);
+      out.push(c);
+    }
+    return out;
+  }
+
+  /** Build a 10-round deck — unique images, balanced across categories. */
+  private buildSessionDeck(): void {
+    const base = this.uniqueCardsForSession(this.gameCards);
+    if (!base.length) {
+      this.sessionDeck = [];
+      this.sessionDeckIndex = 0;
+      return;
+    }
+
+    const pools: Record<'people' | 'places' | 'objects', GameCard[]> = {
+      people: [],
+      places: [],
+      objects: [],
+    };
+    for (const c of base) {
+      const cat = this.normalizeCategoryForStorage(c.category) as 'people' | 'places' | 'objects';
+      if (pools[cat]) pools[cat].push(c);
+    }
+    for (const cat of ['people', 'places', 'objects'] as const) {
+      pools[cat] = this.shuffle(pools[cat]);
+    }
+
+    const schedule: GameCard[] = [];
+    const usedKeys = new Set<string>();
+    const cats = ['people', 'places', 'objects'] as const;
+    let catOffset = 0;
+
+    while (schedule.length < SESSION_ROUNDS) {
+      let picked = false;
+      for (let i = 0; i < cats.length; i++) {
+        const cat = cats[(catOffset + i) % cats.length];
+        const next = pools[cat].find((c) => !usedKeys.has(this.cardSessionKey(c)));
+        if (!next) continue;
+        schedule.push(next);
+        usedKeys.add(this.cardSessionKey(next));
+        catOffset = (catOffset + i + 1) % cats.length;
+        picked = true;
+        break;
+      }
+
+      if (!picked) {
+        const remaining = base.filter((c) => !usedKeys.has(this.cardSessionKey(c)));
+        if (!remaining.length) break;
+        const next = remaining[0];
+        schedule.push(next);
+        usedKeys.add(this.cardSessionKey(next));
+      }
+    }
+
+    this.sessionDeck = this.shuffle(schedule);
+    this.sessionDeckIndex = 0;
+    this.lastDeckKey = this.cardSessionKey(this.sessionDeck[this.sessionDeck.length - 1] || this.sessionDeck[0]);
+  }
+
+  private sampleWithoutReplacement<T>(arr: T[], n: number): T[] {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a.slice(0, Math.max(0, Math.min(n, a.length)));
   }
 
   // ═══════════════════════════════════════════════════════════════════════════════
@@ -823,9 +1013,11 @@ export class CategoryMatchPage implements OnInit, OnDestroy {
 
   /** End the game and save progress */
   async endGame() {
+    if (this.endingGame || this.showGameComplete) return;
+    this.endingGame = true;
+
     const totalTimeSeconds =
       this.gameStartTime > 0 ? Math.max(0, Math.round((Date.now() - this.gameStartTime) / 1000)) : 0;
-    // Prepare session data
     const sessionData = {
       category: 'category-match',
       totalQuestions: this.totalQuestions,
@@ -836,33 +1028,30 @@ export class CategoryMatchPage implements OnInit, OnDestroy {
       timestamp: Date.now()
     };
 
-    try {
-      // I-save sa local storage history
-      const key = 'categoryMatchHistory';
-      const history: any[] = JSON.parse(localStorage.getItem(key) || '[]');
-      history.push(sessionData);
-      localStorage.setItem(key, JSON.stringify(history));
-
-      // Mag-dispatch ug event para sa uban nga components
-      window.dispatchEvent(new CustomEvent('categoryMatchFinished', { detail: sessionData }));
-    } catch (error) {
-      console.error('Error sa pag-save sa Category Match session:', error);
-    }
-
-    // Show completion modal
     this.showResult = false;
     this.showGameComplete = true;
 
-    // I-save sa Firebase progress
-    try {
-      await ProgressPage.saveGameSession(
-        this.firebaseService, 
-        sessionData as any, 
-        (window as any).progressPageInstance
-      );
-    } catch (e) {
-      console.warn('Progress save/refresh failed:', e);
-    }
+    void (async () => {
+      try {
+        const key = 'categoryMatchHistory';
+        const history: any[] = JSON.parse(localStorage.getItem(key) || '[]');
+        history.push(sessionData);
+        localStorage.setItem(key, JSON.stringify(history));
+        window.dispatchEvent(new CustomEvent('categoryMatchFinished', { detail: sessionData }));
+      } catch (error) {
+        console.error('Error sa pag-save sa Category Match session:', error);
+      }
+
+      try {
+        await ProgressPage.saveGameSession(
+          this.firebaseService,
+          sessionData as any,
+          (window as any).progressPageInstance
+        );
+      } catch (e) {
+        console.warn('Progress save/refresh failed:', e);
+      }
+    })();
   }
 
   private recordQuestion(selectedAnswer: string | null, skipped: boolean): void {
@@ -901,6 +1090,10 @@ export class CategoryMatchPage implements OnInit, OnDestroy {
 
   /** Restart the game using the same category */
   playAgain() {
+    this.introScheduleGen++;
+    this.showGameComplete = false;
+    this.showResult = false;
+    this.shouldCompleteAfterResult = false;
     this.setupNewRun();
   }
 

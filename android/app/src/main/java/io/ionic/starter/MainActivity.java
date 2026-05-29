@@ -1,7 +1,9 @@
 package io.ionic.starter;
 
+import android.os.Bundle;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import androidx.core.splashscreen.SplashScreen;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
 
@@ -10,6 +12,18 @@ import com.getcapacitor.BridgeActivity;
  * scaling inside the WebView (otherwise layouts look oversized vs the browser dev server).
  */
 public class MainActivity extends BridgeActivity {
+
+  @Override
+  protected void onCreate(Bundle savedInstanceState) {
+    SplashScreen splashScreen = SplashScreen.installSplashScreen(this);
+    splashScreen.setKeepOnScreenCondition(() -> {
+      Bridge bridge = getBridge();
+      if (bridge == null) return true;
+      WebView webView = bridge.getWebView();
+      return webView == null || webView.getProgress() < 100;
+    });
+    super.onCreate(savedInstanceState);
+  }
 
   @Override
   public void onResume() {

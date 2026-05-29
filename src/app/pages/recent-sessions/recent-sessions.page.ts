@@ -5,9 +5,13 @@ import { getGameSessionListLabel } from '../../utils/session-display.util';
 import { normalizeSessionCategory } from '../../utils/game-category-stats';
 import { sessionTimestampToMillis } from '../../utils/session-timestamp.util';
 import {
+  buildMemoryRecallLabelMapFromRows,
   isMemoryRecallSession,
+  loadMemoryRecallPicturesFromLocalStorage,
   memoryRecallListMeta,
+  memoryRecallSessionItemDisplayLabel,
   memoryRecallStudyItemBadge,
+  mergeMemoryRecallPictureRows,
 } from '../../utils/memory-recall-session.util';
 
 @Component({
@@ -23,6 +27,7 @@ export class RecentSessionsPage implements OnInit {
   isSessionModalOpen = false;
   readonly sessionsPageSize = 5;
   visibleSessionCount = 5;
+  private memoryRecallLabelsBySrc = new Map<string, string>();
 
   constructor(
     private firebaseService: FirebaseService,
@@ -32,6 +37,20 @@ export class RecentSessionsPage implements OnInit {
   async ngOnInit() {
     // Render immediately; load data in background.
     void this.loadRecentSessions();
+    void this.loadMemoryRecallPictureLabels();
+  }
+
+  private async loadMemoryRecallPictureLabels(): Promise<void> {
+    try {
+      const remote = await this.firebaseService.getMemoryRecallPicturesOnce();
+      const local = loadMemoryRecallPicturesFromLocalStorage(
+        this.firebaseService.memoryRecallPicturesLocalStorageKey()
+      );
+      const merged = mergeMemoryRecallPictureRows(remote, local);
+      this.memoryRecallLabelsBySrc = buildMemoryRecallLabelMapFromRows(merged);
+    } catch (e) {
+      console.warn('loadMemoryRecallPictureLabels', e);
+    }
   }
 
   async loadRecentSessions() {
@@ -106,6 +125,10 @@ export class RecentSessionsPage implements OnInit {
     return memoryRecallStudyItemBadge(item);
   }
 
+  memoryRecallItemLabel(item: any, session: any): string {
+    return memoryRecallSessionItemDisplayLabel(item, session, this.memoryRecallLabelsBySrc);
+  }
+
   processRecentSessions(sessions: any[]) {
     const sortedSessions = (sessions || [])
       .filter((session) =>
@@ -152,6 +175,9 @@ export class RecentSessionsPage implements OnInit {
     if (!session) return;
     this.selectedSession = { ...session };
     this.isSessionModalOpen = true;
+    if (isMemoryRecallSession(session) && String(session?.memoryRecallMode ?? '').toLowerCase() === 'personal') {
+      void this.loadMemoryRecallPictureLabels();
+    }
   }
 
   closeSessionDetails(): void {

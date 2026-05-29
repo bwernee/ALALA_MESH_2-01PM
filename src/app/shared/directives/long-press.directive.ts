@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 
 /**
- * Emits after the user holds for `appLongPressMs` (default 3.5s).
+ * Emits after the user holds for `appLongPressMs` (default 3s).
  * Suppresses the following click when a long-press completes.
  */
 @Directive({
@@ -18,7 +18,7 @@ import {
   standalone: true,
 })
 export class LongPressDirective implements OnDestroy {
-  @Input() appLongPressMs = 3500;
+  @Input() appLongPressMs = 3000;
   @Input() appLongPressDisabled = false;
   @Output() appLongPress = new EventEmitter<void>();
   /** Progress 0–1 while holding (optional UI ring). */

@@ -24,6 +24,7 @@ import {
   patchFlashcardInList,
   saveBuiltinFlashcardEdit,
 } from '../../utils/flashcard-page-edit.util';
+import { getDuplicateFlashcardLabelToast } from '../../utils/flashcard-label-validation.util';
 
 interface ObjectCard {
   id?: string;
@@ -69,6 +70,15 @@ export class ObjectsPage implements OnInit, OnDestroy {
   showCardMenu = false;
   editCardLabel = '';
   editCardImage = '';
+
+  get canSaveCardEdit(): boolean {
+    if (!this.currentCard?.id) return false;
+    const nextLabel = (this.editCardLabel || '').trim();
+    const prevLabel = (this.currentCard.label || '').trim();
+    const nextImg = (this.editCardImage || '').trim();
+    const prevImg = (flashcardDisplayImage(this.currentCard) || '').trim();
+    return !!nextLabel && (nextLabel !== prevLabel || nextImg !== prevImg);
+  }
 
   
   private audioContext: AudioContext | null = null;
@@ -124,6 +134,11 @@ export class ObjectsPage implements OnInit, OnDestroy {
         this.applyFlashcardEventDetail(e.detail);
       }
     });
+
+    window.addEventListener('flashcard-deleted', (e: any) => {
+      if ((e.detail?.category || '').toLowerCase() !== 'objects') return;
+      this.applyFlashcardDeleted(e.detail?.cardId);
+    });
   }
 
   ionViewWillLeave(): void {
@@ -134,17 +149,19 @@ export class ObjectsPage implements OnInit, OnDestroy {
   ionViewWillEnter() {
     this.loadPatientMode();
     const cached = this.getCards();
-    if (this.objectCards.length === 0) {
+    if (cached.length) {
       this.objectCards = cached;
-    } else if (cached.length) {
-      this.objectCards = mergeFlashcardLists(this.objectCards, cached);
     }
     if (this.objectCards.length === 0) {
       this.isPageLoading = true;
     }
+    const focusId = this.route.snapshot.queryParamMap.get('focusCard');
     if (this.objectCards.length === 0) {
       this.currentCard = null;
       this.stopAudio();
+    } else if (focusId) {
+      const idx = this.objectCards.findIndex((c) => c.id === focusId);
+      this.setCard(idx >= 0 ? idx : 0);
     } else if (!this.currentCard) {
       this.setCard(0);
     } else {
@@ -501,6 +518,17 @@ export class ObjectsPage implements OnInit, OnDestroy {
       return;
     }
 
+    const dupToast = getDuplicateFlashcardLabelToast(
+      this.objectCards,
+      label,
+      this.currentCard.id,
+      'memory-card'
+    );
+    if (dupToast) {
+      await this.confirmService.notify(dupToast.message, dupToast.title);
+      return;
+    }
+
     const ok = await this.confirmService.confirm({
       title: 'Save changes?',
       message: `Update “${label}”?`,
@@ -644,12 +672,32 @@ export class ObjectsPage implements OnInit, OnDestroy {
   }
 
   
+  private applyFlashcardDeleted(cardId: string | undefined): void {
+    if (!cardId) return;
+    this.ngZone.run(() => {
+      const list = this.objectCards.filter((c) => c.id !== cardId);
+      if (list.length === this.objectCards.length) return;
+      this.objectCards = list;
+      this.saveCards(list);
+      if (list.length > 0) {
+        this.setCard(Math.min(this.currentIndex, list.length - 1));
+      } else {
+        this.currentCard = null;
+        this.stopAudio();
+      }
+      this.cdr.markForCheck();
+    });
+  }
+
   private applyFlashcardEventDetail(detail: unknown): void {
     this.ngZone.run(() => {
-      const next = upsertFlashcardFromEvent(this.objectCards, detail as Parameters<typeof upsertFlashcardFromEvent>[1]);
+      const payload = detail as Parameters<typeof upsertFlashcardFromEvent>[1];
+      const focusId = payload?.card?.id;
+      const next = upsertFlashcardFromEvent(this.objectCards, payload);
       this.objectCards = next;
       this.saveCards(next);
-      this.syncCurrentCardFromList(next);
+      const idx = focusId ? next.findIndex((c) => c.id === focusId) : 0;
+      this.setCard(idx >= 0 ? idx : 0);
       this.cdr.markForCheck();
     });
   }

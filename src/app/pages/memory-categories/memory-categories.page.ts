@@ -12,6 +12,10 @@ import {
   removeCategoryCardsFromStorage,
   writePatientCategoriesToStorage,
 } from '../../utils/patient-categories.util';
+import {
+  categoryNameValidationToast,
+  validateCustomCategoryName,
+} from '../../utils/category-name-validation.util';
 
 type UUID = string;
 
@@ -39,6 +43,7 @@ export class MemoryCategoriesPage implements OnInit, OnDestroy {
   
   // Add category modal
   showAddCategoryModal = false;
+  saveCategoryBusy = false;
   newCategoryName = '';
   newCategoryDescription = '';
 
@@ -46,6 +51,7 @@ export class MemoryCategoriesPage implements OnInit, OnDestroy {
   showEditCategoryModal = false;
   editingCategory: UserCategory | null = null;
   editCategoryName = '';
+  editCategoryDescription = '';
 
   constructor(
     private router: Router,
@@ -107,19 +113,15 @@ export class MemoryCategoriesPage implements OnInit, OnDestroy {
   }
 
   async saveNewCategory() {
+    if (this.saveCategoryBusy) return;
+
     const name = this.newCategoryName.trim();
     const description = this.newCategoryDescription.trim();
 
-    if (!name) {
-      await this.confirmService.notify('Please enter a category name.', 'Name required', {
-        afterDismiss: () => this.clearAddCategoryModalFields(),
-      });
-      return;
-    }
-    if (this.userCategories.some(c => c.name.toLowerCase() === name.toLowerCase())) {
-      await this.confirmService.notify('A category with this name already exists.', 'Name taken', {
-        afterDismiss: () => this.clearAddCategoryModalFields(),
-      });
+    const nameCheck = validateCustomCategoryName(name, this.userCategories);
+    if (!nameCheck.ok) {
+      const { title, message } = categoryNameValidationToast(nameCheck);
+      await this.confirmService.notify(message, title);
       return;
     }
 
@@ -130,26 +132,25 @@ export class MemoryCategoriesPage implements OnInit, OnDestroy {
       createdAt: Date.now(),
     };
 
+    this.saveCategoryBusy = true;
     try {
-      await withSavingSpinner(this.confirmService, async () => {
-        await this.firebaseService.saveCustomCategory(category);
-        this.userCategories = [...this.userCategories.filter((c) => c.id !== category.id), category];
-        this.persistCategories();
-        window.dispatchEvent(new CustomEvent('categories-updated', { detail: this.userCategories }));
-        this.closeAddCategoryModal();
-      });
+      await this.firebaseService.saveCustomCategory(category);
+      this.userCategories = [...this.userCategories.filter((c) => c.id !== category.id), category];
+      this.persistCategories();
+      window.dispatchEvent(new CustomEvent('categories-updated', { detail: this.userCategories }));
+      this.closeAddCategoryModal();
 
       await this.confirmService.notify('Your category was added.', 'Saved');
+
+      this.router.navigate(['/category', category.id], {
+        state: { categoryName: category.name },
+      });
     } catch (e) {
       console.warn('Failed to add category:', e);
       await this.confirmService.notify('Could not save this category. Please try again.', "Couldn't save");
-      return;
+    } finally {
+      this.saveCategoryBusy = false;
     }
-
-    this.router.navigate(['/category', category.id], {
-      state: { categoryName: category.name }
-    });
-    
   }
 
   toggleCategoryMenu(cat: UserCategory, ev: Event): void {
@@ -167,43 +168,45 @@ export class MemoryCategoriesPage implements OnInit, OnDestroy {
     ev?.preventDefault();
     this.closeCategoryMenu();
 
-    const ok = await this.confirmService.confirm({
-      title: 'Edit category?',
-      message: 'Do you want to edit this category?',
-      confirmText: 'Edit',
-      cancelText: 'Cancel',
-    });
-    if (!ok) return;
-
     this.editingCategory = cat;
     this.editCategoryName = cat.name;
+    this.editCategoryDescription = cat.description || '';
     this.showEditCategoryModal = true;
+  }
+
+  get editCategoryHasChanges(): boolean {
+    const c = this.editingCategory;
+    if (!c) return false;
+    const name = (this.editCategoryName || '').trim();
+    const desc = (this.editCategoryDescription || '').trim();
+    return name !== (c.name || '').trim() || desc !== (c.description || '').trim();
   }
 
   closeEditCategoryModal(): void {
     this.showEditCategoryModal = false;
     this.editingCategory = null;
     this.editCategoryName = '';
+    this.editCategoryDescription = '';
   }
 
   async saveEditedCategory(): Promise<void> {
     if (!this.editingCategory) return;
     const name = (this.editCategoryName || '').trim();
-    if (!name) {
-      await this.confirmService.notify('Please enter a category name.', 'Name required');
-      return;
-    }
-    if (
-      name.toLowerCase() !== this.editingCategory.name.toLowerCase() &&
-      this.userCategories.some(c => c.id !== this.editingCategory!.id && c.name.toLowerCase() === name.toLowerCase())
-    ) {
-      await this.confirmService.notify('Category name already exists.', 'Name taken');
+    const description = (this.editCategoryDescription || '').trim();
+    const nameCheck = validateCustomCategoryName(
+      name,
+      this.userCategories,
+      this.editingCategory.id
+    );
+    if (!nameCheck.ok) {
+      const { title, message } = categoryNameValidationToast(nameCheck);
+      await this.confirmService.notify(message, title);
       return;
     }
 
     const ok = await this.confirmService.confirm({
       title: 'Save changes?',
-      message: `Update category name to “${name}”?`,
+      message: 'Update this category name and description?',
       confirmText: 'Save',
       cancelText: 'Cancel',
     });
@@ -215,10 +218,11 @@ export class MemoryCategoriesPage implements OnInit, OnDestroy {
     const updatedCategory: UserCategory = {
       ...this.userCategories[categoryIndex],
       name,
+      description: description || undefined,
     };
 
     try {
-      await withSavingSpinner(this.confirmService, async () => {
+      await withSavingSpinner(this.loadingCtrl, async () => {
         await this.firebaseService.saveCustomCategory(updatedCategory);
         this.userCategories[categoryIndex] = updatedCategory;
         this.persistCategories();
@@ -247,7 +251,7 @@ export class MemoryCategoriesPage implements OnInit, OnDestroy {
     if (!ok) return;
 
     try {
-      await withDeletingSpinner(this.confirmService, async () => {
+      await withDeletingSpinner(this.loadingCtrl, async () => {
         await this.firebaseService.deleteCustomCategory(cat.id);
         await this.firebaseService.deleteCustomCategoryFlashcards(cat.id);
 
@@ -295,11 +299,6 @@ export class MemoryCategoriesPage implements OnInit, OnDestroy {
   private persistCategories(): void {
     const pid = localStorage.getItem('selectedPatientId');
     writePatientCategoriesToStorage(this.userCategories, pid);
-  }
-
-  private clearAddCategoryModalFields(): void {
-    this.newCategoryName = '';
-    this.newCategoryDescription = '';
   }
 
   private uuid(): UUID {

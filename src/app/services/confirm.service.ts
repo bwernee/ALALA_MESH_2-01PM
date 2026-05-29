@@ -141,12 +141,22 @@ export class ConfirmService {
     });
   }
 
+  /** After a round is finished and saved — exit without “progress will be lost”. */
+  async confirmGameExitAfterComplete(): Promise<boolean> {
+    return this.confirm({
+      title: 'Leave game?',
+      message: 'Are you sure you want to exit?',
+      cancelText: 'Stay',
+      confirmText: 'Exit',
+    });
+  }
+
   /** Shown when a tab or action has no items to display. */
   async notifyEmpty(message = 'Nothing to display on this tab.'): Promise<void> {
     await this.notify(message, 'No items available');
   }
 
-  async notify(message: string, title = 'Notice', opts?: ConfirmNotifyOptions): Promise<void> {
+  async notify(message: string, title = '', opts?: ConfirmNotifyOptions): Promise<void> {
     await this.confirm({
       title,
       message,

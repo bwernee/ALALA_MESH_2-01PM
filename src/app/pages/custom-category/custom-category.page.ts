@@ -15,6 +15,7 @@ import {
   removeCategoryCardsFromStorage,
   writePatientCategoriesToStorage,
 } from '../../utils/patient-categories.util';
+import { getDuplicateFlashcardLabelToast } from '../../utils/flashcard-label-validation.util';
 
 type UUID = string;
 
@@ -59,8 +60,6 @@ const CARDS_PREFIX   = 'alala_cards_';
 export class CustomCategoryPage implements OnInit, OnDestroy {
   @ViewChild('photoInput') photoInput!: ElementRef<HTMLInputElement>;
   @ViewChild('videoInput') videoInput!: ElementRef<HTMLInputElement>;
-  @ViewChild('editImageInput') editImageInput!: ElementRef<HTMLInputElement>;
-
   id = '';
   title = 'Category';
   description?: string;
@@ -93,6 +92,15 @@ export class CustomCategoryPage implements OnInit, OnDestroy {
   showCardMenu = false;
   editCardLabel = '';
   editCardImage = '';
+
+  get canSaveCardEdit(): boolean {
+    if (!this.currentCard?.id) return false;
+    const nextLabel = (this.editCardLabel || '').trim();
+    const prevLabel = (this.currentCard.label || '').trim();
+    const nextImg = (this.editCardImage || '').trim();
+    const prevImg = (this.currentCard.image || '').trim();
+    return !!nextLabel && (nextLabel !== prevLabel || nextImg !== prevImg);
+  }
 
   private modeListener = (e: any) => {
     this.isPatientMode = !!e?.detail;
@@ -282,7 +290,7 @@ export class CustomCategoryPage implements OnInit, OnDestroy {
     if (!ok) return;
 
     try {
-      await withDeletingSpinner(this.confirmService, async () => {
+      await withDeletingSpinner(this.loadingCtrl, async () => {
         await this.firebaseService.deleteCustomCategory(this.id);
         await this.firebaseService.deleteCustomCategoryFlashcards(this.id);
 
@@ -321,7 +329,7 @@ export class CustomCategoryPage implements OnInit, OnDestroy {
     const categoryId = this.id;
 
     try {
-      await withDeletingSpinner(this.confirmService, async () => {
+      await withDeletingSpinner(this.loadingCtrl, async () => {
         if (this.currentCard?.id) {
           await this.firebaseService.deleteFlashcard(this.currentCard.id, 'custom-category');
         }
@@ -378,7 +386,7 @@ export class CustomCategoryPage implements OnInit, OnDestroy {
 
   onMenuEdit(): void {
     this.closeCardMenu();
-    void this.editCurrentCard();
+    this.openEditModal();
   }
 
   onMenuDelete(): void {
@@ -623,28 +631,23 @@ export class CustomCategoryPage implements OnInit, OnDestroy {
     this.editCardImage = '';
   }
 
-  triggerImagePicker() {
-    this.editImageInput?.nativeElement?.click();
-  }
-
-  onEditImageSelected(event: Event) {
-    const input = event.target as HTMLInputElement;
-    if (input.files && input.files[0]) {
-      const file = input.files[0];
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        this.editCardImage = e.target?.result as string;
-      };
-      reader.readAsDataURL(file);
-    }
-  }
-
   async saveCardEdit() {
     if (!this.currentCard?.id) return;
 
     const label = (this.editCardLabel || '').trim();
     if (!label) {
       await this.confirmService.notify('Please enter a name before saving.', 'Name required');
+      return;
+    }
+
+    const dupToast = getDuplicateFlashcardLabelToast(
+      this.displayCards,
+      label,
+      this.currentCard.id,
+      'memory-card'
+    );
+    if (dupToast) {
+      await this.confirmService.notify(dupToast.message, dupToast.title);
       return;
     }
 
@@ -657,7 +660,7 @@ export class CustomCategoryPage implements OnInit, OnDestroy {
     if (!ok) return;
 
     try {
-      await withSavingSpinner(this.confirmService, async () => {
+      await withSavingSpinner(this.loadingCtrl, async () => {
         await this.firebaseService.updateStructuredFlashcard(
           this.currentCard!.id,
           'custom-category',

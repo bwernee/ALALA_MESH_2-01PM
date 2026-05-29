@@ -47,13 +47,13 @@ export class AccountProfilePage implements OnInit, ViewWillEnter {
   private loginEmail = '';
 
   isEditing = false;
+  showAccountEditModal = false;
   editFirstName = '';
   editLastName = '';
   editEmail = '';
   editPhone = '';
   editPhotoUrl = '';
   isSaving = false;
-  showEditPhotoMenu = false;
   deleteAccountBusy = false;
   private lastCredentialUpdate: SignedInCredentialUpdateResult | null = null;
 
@@ -228,31 +228,57 @@ export class AccountProfilePage implements OnInit, ViewWillEnter {
     await pop.present();
     const { data } = await pop.onDidDismiss<string>();
     if (data === 'edit') {
-      this.startInlineEdit();
+      await this.requestStartInlineEdit();
     }
+  }
+
+  private async requestStartInlineEdit(): Promise<void> {
+    this.startInlineEdit();
+  }
+
+  get accountEditHasChanges(): boolean {
+    if (!this.showAccountEditModal) return false;
+    const split = this.splitPersonName(this.displayName);
+    const first = (this.editFirstName || '').trim();
+    const last = (this.editLastName || '').trim();
+    const email = (this.editEmail || '').trim();
+    const phone = (this.editPhone || '').trim();
+    const photo = (this.editPhotoUrl || '').trim();
+    const savedPhoto = (this.photoUrl || '').trim();
+    return (
+      first !== (split.firstName || '').trim() ||
+      last !== (split.lastName || '').trim() ||
+      email !== (this.email || '').trim() ||
+      phone !== (this.phone || '').trim() ||
+      photo !== savedPhoto
+    );
   }
 
   startInlineEdit(): void {
     this.isEditing = true;
+    this.showAccountEditModal = true;
     const split = this.splitPersonName(this.displayName);
     this.editFirstName = split.firstName;
     this.editLastName = split.lastName;
     this.editEmail = this.email;
     this.editPhone = this.phone;
     this.editPhotoUrl = this.photoUrl;
-    this.showEditPhotoMenu = false;
   }
 
   cancelInlineEdit(): void {
     if (this.isSaving) return;
-    this.isEditing = false;
-    this.showEditPhotoMenu = false;
+    this.closeAccountEditModal();
   }
 
-  toggleEditPhotoMenu(ev: Event): void {
-    try { ev.stopPropagation(); } catch {}
-    if (!this.isEditing) return;
-    this.showEditPhotoMenu = !this.showEditPhotoMenu;
+  private closeAccountEditModal(): void {
+    this.isEditing = false;
+    this.showAccountEditModal = false;
+  }
+
+  onEditPhotoCameraTap(ev: Event): void {
+    ev.stopPropagation();
+    if (!this.showAccountEditModal || this.isSaving || this.accountPhotoBusy || this.isAccountPhotoPreviewOpen) return;
+    void this.presentAccountPhotoPopover(ev);
   }
 
   onAccountHeaderPhotoTap(ev: Event): void {
@@ -299,7 +325,7 @@ export class AccountProfilePage implements OnInit, ViewWillEnter {
     this.pendingAccountPhotoPrepared = null;
     this.isAccountPhotoPreviewOpen = false;
 
-    if (this.isEditing) {
+    if (this.showAccountEditModal) {
       this.editPhotoUrl = prepared;
       this.photoUrl = prepared;
       this.cdr.detectChanges();
@@ -371,23 +397,8 @@ export class AccountProfilePage implements OnInit, ViewWillEnter {
     this.isAccountPhotoPreviewOpen = true;
   }
 
-  closeEditPhotoMenu(): void {
-    this.showEditPhotoMenu = false;
-  }
-
-  async pickPhotoFromCamera(): Promise<void> {
-    this.closeEditPhotoMenu();
-    runAfterOverlayDismiss(() => void this.prepareAccountPhotoFromSource('camera'));
-  }
-
-  async pickPhotoFromGallery(): Promise<void> {
-    this.closeEditPhotoMenu();
-    runAfterOverlayDismiss(() => void this.prepareAccountPhotoFromSource('gallery'));
-  }
-
   /** Profile photo is optional — remove stored photo and use the default icon. */
   async removeProfilePhoto(): Promise<void> {
-    this.closeEditPhotoMenu();
     const hasStored = !!(this.photoUrl || '').trim() || !!(this.editPhotoUrl || '').trim();
     if (!hasStored || this.isAccountPhotoPreviewOpen) return;
 
@@ -448,8 +459,7 @@ export class AccountProfilePage implements OnInit, ViewWillEnter {
       }
 
       await this.showProfileSaveSuccessMessage();
-      this.isEditing = false;
-      this.showEditPhotoMenu = false;
+      this.closeAccountEditModal();
       await this.loadProfile();
       await this.syncSavedProfileToLocalCache();
       try {

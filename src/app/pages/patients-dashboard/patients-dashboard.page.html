@@ -57,43 +57,20 @@
       </div>
       <button
         type="button"
-        class="patients-filter-btn"
-        (click)="toggleGenderFilters()"
-        [class.patients-filter-btn--active]="showGenderFilters || genderFilter !== 'all'"
-        aria-label="Filter by sex"
+        class="patients-request-access-btn"
+        *ngIf="!isPatientAccount"
+        (click)="openRequestAccessModal()"
+        aria-label="Request access with patient code"
         [disabled]="isLoading"
       >
-        <ion-icon name="options-outline" aria-hidden="true"></ion-icon>
+        <ion-icon name="person-add-outline" aria-hidden="true"></ion-icon>
       </button>
     </div>
 
-    <div class="patients-search-row patients-join-request-row" *ngIf="!isPatientAccount">
-      <div class="patients-search-field patients-join-request-row__field">
-        <input
-          type="text"
-          [(ngModel)]="familyJoinCodeInput"
-          placeholder="Enter patient code"
-          autocomplete="off"
-          spellcheck="false"
-          aria-label="Patient access code"
-          [disabled]="isLoading"
-        />
-      </div>
-      <button
-        type="button"
-        class="patients-join-request-btn"
-        (click)="submitFamilyJoinCodeRequest()"
-        [disabled]="isLoading || isSubmittingJoinCode"
-        aria-label="Request access"
-      >
-        <ion-spinner *ngIf="isSubmittingJoinCode" name="crescent"></ion-spinner>
-        <span>{{ isSubmittingJoinCode ? 'Requesting…' : 'Request access' }}</span>
-      </button>
-    </div>
-
-    <div class="patients-filter-chips" *ngIf="!isLoading && showGenderFilters">
-      <button type="button" class="filter-chip" [class.filter-chip--on]="genderFilter === 'Male'" (click)="setGenderFilter('Male')">Male</button>
-      <button type="button" class="filter-chip" [class.filter-chip--on]="genderFilter === 'Female'" (click)="setGenderFilter('Female')">Female</button>
+    <div class="patients-filter-chips" *ngIf="!isLoading">
+      <button type="button" class="filter-chip" [class.filter-chip--on]="patientScopeFilter === 'all'" (click)="selectPatientFilter('all')">All</button>
+      <button type="button" class="filter-chip" [class.filter-chip--on]="patientScopeFilter === 'mine'" (click)="selectPatientFilter('mine')">My Patients</button>
+      <button type="button" class="filter-chip" [class.filter-chip--on]="patientScopeFilter === 'other'" (click)="selectPatientFilter('other')">Other Patients</button>
     </div>
 
     <div *ngIf="isLoading" class="loading-container alala-page-loading">
@@ -212,10 +189,10 @@
           <h2 class="empty-state__title">{{ isTrustedFamilyMember ? 'No shared patients yet' : isPatientAccount ? 'No patients yet' : 'No patients on this list yet' }}</h2>
           <p class="empty-state__copy">
             <ng-container *ngIf="isTrustedFamilyMember">
-              Use the Patient Code field above to request access. If a caregiver emailed you an invite, check Notifications (bell), then accept to connect.
+              Tap the <strong>add friend</strong> icon beside search to request access with a patient code. If a caregiver emailed you an invite, check Notifications (bell), then approve to connect.
             </ng-container>
             <ng-container *ngIf="!isTrustedFamilyMember && !isPatientAccount">
-              Add your own patients with <strong>Add Patient</strong>, or enter another caregiver’s <strong>patient code</strong> above to request access. Their patient stays under their account; you only get shared access if they approve.
+              Add your own patients with <strong>Add Patient</strong>, or tap the <strong>add friend</strong> icon beside search to request access with another caregiver’s patient code.
             </ng-container>
             <ng-container *ngIf="isPatientAccount">Patients your caregiver links to your account will show here.</ng-container>
           </p>
@@ -247,6 +224,53 @@
     >
       <ion-icon name="add"></ion-icon>
     </button>
+  </div>
+
+  <div *ngIf="showRequestAccessModal" class="modal-overlay patients-request-access-overlay" (click)="closeRequestAccessModal()">
+    <div class="modal-content patients-request-access-modal" (click)="$event.stopPropagation()">
+      <button class="modal-close" type="button" aria-label="Close" (click)="closeRequestAccessModal()">
+        <ion-icon name="close-outline"></ion-icon>
+      </button>
+
+      <div class="modal-header">
+        <h1>Request access</h1>
+        <p>Enter the patient code from a caregiver to request shared access.</p>
+      </div>
+
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="familyJoinCodeModal">Patient code</label>
+          <div class="input-wrapper">
+            <ion-icon name="key-outline" aria-hidden="true"></ion-icon>
+            <input
+              id="familyJoinCodeModal"
+              type="text"
+              [(ngModel)]="familyJoinCodeInput"
+              placeholder="Enter patient code"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="Patient access code"
+              [disabled]="isSubmittingJoinCode"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-buttons alala-modal-actions">
+        <button type="button" class="back-button" (click)="closeRequestAccessModal()" [disabled]="isSubmittingJoinCode">
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="save-button alala-inline-busy"
+          (click)="submitFamilyJoinCodeRequest()"
+          [disabled]="isSubmittingJoinCode"
+        >
+          <ion-spinner *ngIf="isSubmittingJoinCode" name="crescent"></ion-spinner>
+          <span>{{ isSubmittingJoinCode ? 'Requesting…' : 'Request access' }}</span>
+        </button>
+      </div>
+    </div>
   </div>
 
   <div *ngIf="showAddForm" class="modal-overlay patients-add-patient-overlay" (click)="cancelAddPatient()">
@@ -428,21 +452,6 @@
                 </p>
               </div>
             </div>
-            <div gh-right class="patients-notification-modal__header-aside patients-notification-modal__header-menu alala-kebab-menu" *ngIf="!isPatientAccount">
-              <button
-                type="button"
-                class="alala-kebab-menu__btn patients-notification-modal__menu-btn"
-                (click)="openNotificationHeaderMenu($event)"
-                [attr.aria-expanded]="showNotificationHeaderMenu"
-                aria-label="Notification menu">
-                <ion-icon name="ellipsis-vertical"></ion-icon>
-              </button>
-              <div class="alala-kebab-menu__panel" *ngIf="showNotificationHeaderMenu" (click)="$event.stopPropagation()">
-                <button type="button" class="alala-kebab-menu__item alala-kebab-menu__item--danger" (click)="onNotificationHeaderClearAll()">
-                  Clear All
-                </button>
-              </div>
-            </div>
           </app-global-header>
 
           <div class="alala-selection-header selection-header" *ngIf="!isPatientAccount && notificationSelectMode">
@@ -490,9 +499,8 @@
           </div>
 
           <ng-container *ngIf="!isLoadingNotificationPending && !isPatientAccount && pendingTrustedInvites.length > 0">
-            <h3 class="notification-modal-subheading">Caregiver invitations</h3>
             <article
-              *ngFor="let inv of pendingTrustedInvites"
+              *ngFor="let inv of pendingTrustedInvitesNewest"
               class="notification-modal-card"
               [class.notification-modal-card--selected]="notificationSelectMode && isNotificationKeySelected(notificationKeyTrustedInvite(inv))"
               (click)="onNotificationRowClick($event, notificationKeyTrustedInvite(inv))"
@@ -508,33 +516,33 @@
                 <div class="notification-modal-card__main">
                   <p class="notification-modal-card__text">
                     <strong>{{ inv.caregiverName || 'A caregiver' }}</strong>
-                    invited you to support
-                    <strong>{{ inv.patientName || 'a patient' }}</strong>.
                   </p>
-                  <p class="notification-modal-card__sub" *ngIf="inv.createdAt">
-                    Sent {{ inv.createdAt | date: 'medium' }}
+                  <p class="notification-modal-card__kind">Invitation from caregiver</p>
+                  <p class="notification-modal-card__detail">
+                    Patient: <strong>{{ inv.patientName || 'Unknown' }}</strong>
+                  </p>
+                  <p class="notification-modal-card__date" *ngIf="inv.createdAt">
+                    {{ inv.createdAt | date: 'MMM d, y · h:mm a' }}
                   </p>
                   <div class="notification-modal-card__actions notification-modal-card__actions--pair" *ngIf="!notificationSelectMode">
                     <ion-button
                       size="small"
                       fill="solid"
                       class="notification-action-pill notification-action-pill--accept"
-                      [disabled]="notificationRowLocked(notificationKeyTrustedInvite(inv))"
+                      [disabled]="!!notificationActionBusy"
                       (click)="acceptPendingInvite(inv); $event.stopPropagation()"
                     >
-                      <ion-spinner *ngIf="notificationActionSpinner(notificationKeyTrustedInvite(inv), 'accept')" name="crescent" class="notification-action-pill__spinner"></ion-spinner>
-                      <span *ngIf="!notificationActionSpinner(notificationKeyTrustedInvite(inv), 'accept')">Accept</span>
+                      Approve
                     </ion-button>
                     <ion-button
                       size="small"
                       fill="outline"
                       color="medium"
                       class="notification-action-pill notification-action-pill--decline"
-                      [disabled]="notificationRowLocked(notificationKeyTrustedInvite(inv))"
+                      [disabled]="!!notificationActionBusy"
                       (click)="declinePendingInvite(inv); $event.stopPropagation()"
                     >
-                      <ion-spinner *ngIf="notificationActionSpinner(notificationKeyTrustedInvite(inv), 'decline')" name="crescent" class="notification-action-pill__spinner"></ion-spinner>
-                      <span *ngIf="!notificationActionSpinner(notificationKeyTrustedInvite(inv), 'decline')">Decline</span>
+                      Decline
                     </ion-button>
                   </div>
                 </div>
@@ -565,8 +573,8 @@
                     for
                     <strong>{{ inv.patientName || 'your patient' }}</strong>.
                   </p>
-                  <p class="notification-modal-card__sub" *ngIf="inv.createdAt">
-                    Sent {{ inv.createdAt | date: 'medium' }}
+                  <p class="notification-modal-card__date" *ngIf="inv.createdAt">
+                    {{ inv.createdAt | date: 'MMM d, y · h:mm a' }}
                   </p>
                 </div>
               </div>
@@ -588,9 +596,8 @@
           </ng-container>
 
           <ng-container *ngIf="!isLoadingNotificationPending && isPrimaryCaregiver && !isTrustedFamilyMember && pendingFamilyAccessRequests.length > 0">
-            <h3 class="notification-modal-subheading">Trusted family access requests</h3>
             <article
-              *ngFor="let req of pendingFamilyAccessRequests"
+              *ngFor="let req of pendingFamilyAccessRequestsNewest"
               class="notification-modal-card notification-modal-card--access"
               [class.notification-modal-card--selected]="notificationSelectMode && isNotificationKeySelected(notificationKeyFamilyAccess(req))"
               (click)="onNotificationRowClick($event, notificationKeyFamilyAccess(req))"
@@ -606,11 +613,13 @@
                 <div class="notification-modal-card__main">
                   <p class="notification-modal-card__text">
                     <strong>{{ req.requesterName || 'Someone' }}</strong>
-                    has requested shared access to patient
-                    <strong>{{ req.patientName || 'this patient' }}</strong>.
                   </p>
-                  <p class="notification-modal-card__sub" *ngIf="req.createdAt">
-                    Sent {{ req.createdAt | date: 'medium' }}
+                  <p class="notification-modal-card__kind">Request for your patient</p>
+                  <p class="notification-modal-card__detail">
+                    Patient: <strong>{{ req.patientName || 'Unknown' }}</strong>
+                  </p>
+                  <p class="notification-modal-card__date" *ngIf="req.createdAt">
+                    {{ req.createdAt | date: 'MMM d, y · h:mm a' }}
                   </p>
                 </div>
               </div>
@@ -619,31 +628,28 @@
                       size="small"
                       fill="solid"
                       class="notification-action-pill notification-action-pill--accept"
-                      [disabled]="notificationRowLocked(notificationKeyFamilyAccess(req))"
+                      [disabled]="!!notificationActionBusy"
                       (click)="approveFamilyAccessRequest(req); $event.stopPropagation()"
                     >
-                      <ion-spinner *ngIf="notificationActionSpinner(notificationKeyFamilyAccess(req), 'approve')" name="crescent" class="notification-action-pill__spinner"></ion-spinner>
-                      <span *ngIf="!notificationActionSpinner(notificationKeyFamilyAccess(req), 'approve')">Approve</span>
+                      Approve
                     </ion-button>
                     <ion-button
                       size="small"
                       fill="outline"
                       color="medium"
                       class="notification-action-pill notification-action-pill--decline"
-                      [disabled]="notificationRowLocked(notificationKeyFamilyAccess(req))"
+                      [disabled]="!!notificationActionBusy"
                       (click)="rejectFamilyAccessRequest(req); $event.stopPropagation()"
                     >
-                      <ion-spinner *ngIf="notificationActionSpinner(notificationKeyFamilyAccess(req), 'reject')" name="crescent" class="notification-action-pill__spinner"></ion-spinner>
-                      <span *ngIf="!notificationActionSpinner(notificationKeyFamilyAccess(req), 'reject')">Decline</span>
+                      Decline
                     </ion-button>
               </div>
             </article>
           </ng-container>
 
           <ng-container *ngIf="!isLoadingNotificationPending && isPrimaryCaregiver && !isTrustedFamilyMember && pendingTrustedInvitesSentByCaregiver.length > 0">
-            <h3 class="notification-modal-subheading">Invitations you sent</h3>
             <article
-              *ngFor="let inv of pendingTrustedInvitesSentByCaregiver"
+              *ngFor="let inv of pendingTrustedInvitesSentNewest"
               class="notification-modal-card notification-modal-card--sent-pending"
               [class.notification-modal-card--selected]="notificationSelectMode && isNotificationKeySelected(notificationKeyTrustedInviteSent(inv))"
               (click)="onNotificationRowClick($event, notificationKeyTrustedInviteSent(inv))"
@@ -659,11 +665,13 @@
                 <div class="notification-modal-card__main">
                   <p class="notification-modal-card__text">
                     <strong>{{ trustedInviteSentInviteeDisplayName(inv) }}</strong>
-                    — invitation pending for
-                    <strong>{{ inv.patientName || 'your patient' }}</strong>.
                   </p>
-                  <p class="notification-modal-card__sub" *ngIf="inv.createdAt">
-                    Sent {{ inv.createdAt | date: 'medium' }}
+                  <p class="notification-modal-card__kind">Invitation sent</p>
+                  <p class="notification-modal-card__detail">
+                    Patient: <strong>{{ inv.patientName || 'Unknown' }}</strong>
+                  </p>
+                  <p class="notification-modal-card__date" *ngIf="inv.createdAt">
+                    {{ inv.createdAt | date: 'MMM d, y · h:mm a' }}
                   </p>
                 </div>
               </div>
@@ -685,9 +693,8 @@
           </ng-container>
 
           <ng-container *ngIf="!isLoadingNotificationPending && !isPatientAccount && myPendingJoinCodeRequestsAsRequester.length > 0">
-            <h3 class="notification-modal-subheading">Patient code: your requests</h3>
             <article
-              *ngFor="let req of myPendingJoinCodeRequestsAsRequester"
+              *ngFor="let req of myPendingJoinCodeRequestsNewest"
               class="notification-modal-card"
               [class.notification-modal-card--selected]="notificationSelectMode && isNotificationKeySelected(notificationKeyFamilyAccess(req))"
               (click)="onNotificationRowClick($event, notificationKeyFamilyAccess(req))"
@@ -702,14 +709,16 @@
                 </div>
                 <div class="notification-modal-card__main">
                   <p class="notification-modal-card__text">
-                    <strong>Pending</strong> access to
-                    <strong>{{ req.patientName || 'this patient' }}</strong>
-                    <span *ngIf="caregiverLabelForFamilyAccess(req)">
-                      under caregiver <strong>{{ caregiverLabelForFamilyAccess(req) }}</strong>
-                    </span>.
+                    <strong>{{ req.patientName || 'Patient' }}</strong>
                   </p>
-                  <p class="notification-modal-card__sub" *ngIf="req.createdAt">
-                    Sent {{ req.createdAt | date: 'medium' }}
+                  <p class="notification-modal-card__kind">Your access request</p>
+                  <p class="notification-modal-card__detail" *ngIf="caregiverLabelForFamilyAccess(req)">
+                    Caregiver: <strong>{{ caregiverLabelForFamilyAccess(req) }}</strong>
+                    · Pending
+                  </p>
+                  <p class="notification-modal-card__detail" *ngIf="!caregiverLabelForFamilyAccess(req)">Pending</p>
+                  <p class="notification-modal-card__date" *ngIf="req.createdAt">
+                    {{ req.createdAt | date: 'MMM d, y · h:mm a' }}
                   </p>
                 </div>
               </div>
@@ -736,122 +745,150 @@
             <p>No completed items yet.</p>
           </div>
 
-          <ng-container *ngFor="let sec of historySectionsForView">
-            <h3 class="notification-modal-subheading">{{ sec.heading }}</h3>
-            <ng-container *ngIf="sec.kind === 'trusted-invite'">
-            <article
-              *ngFor="let inv of $any(sec.items)"
-              class="notification-modal-card notification-modal-card--compact"
-              [class.notification-modal-card--selected]="notificationSelectMode && isNotificationKeySelected(notificationKeyTrustedInvite(inv))"
-              (click)="onNotificationRowClick($event, notificationKeyTrustedInvite(inv))"
-            >
-              <div class="notification-modal-card__row">
-<div
-                  class="notification-modal-card__avatar notification-modal-card__avatar--sm"
-                  [class.notification-modal-card__avatar--placeholder]="!trustedInvitePatientPhoto(inv)"
-                >
-                  <img *ngIf="trustedInvitePatientPhoto(inv)" [src]="trustedInvitePatientPhoto(inv)" alt="" />
-                  <ion-icon *ngIf="!trustedInvitePatientPhoto(inv)" name="person" aria-hidden="true"></ion-icon>
-                </div>
-                <div class="notification-modal-card__main">
-                  <p class="notification-modal-card__meta">
-                    <span
-                      [class.notification-status--approved]="inv.status === 'accepted'"
-                      [class.notification-status--rejected]="inv.status === 'declined'"
-                    >
-                      {{ inv.status === 'accepted' ? 'Accepted' : 'Declined' }}
-                    </span>
-                    <span class="notification-modal-card__when" *ngIf="inv.updatedAt || inv.createdAt">
-                      {{ (inv.updatedAt || inv.createdAt) | date: 'medium' }}
-                    </span>
-                  </p>
-                  <p class="notification-modal-card__text">
-                    <strong>{{ inv.caregiverName || 'Caregiver' }}</strong>
-                    · {{ inv.patientName || 'Patient' }}
-                  </p>
-                </div>
+          <article
+            *ngFor="let card of historyCardsForView"
+            class="notification-modal-card notification-modal-card--compact"
+            [class.notification-modal-card--selected]="
+              notificationSelectMode &&
+              (card.kind === 'family-access'
+                ? isNotificationKeySelected(notificationKeyFamilyAccess($any(card.item)))
+                : card.kind === 'trusted-invite-sent'
+                  ? isNotificationKeySelected(notificationKeyTrustedInviteSent($any(card.item)))
+                  : isNotificationKeySelected(notificationKeyTrustedInvite($any(card.item))))
+            "
+            (click)="
+              onNotificationRowClick(
+                $event,
+                card.kind === 'family-access'
+                  ? notificationKeyFamilyAccess($any(card.item))
+                  : card.kind === 'trusted-invite-sent'
+                    ? notificationKeyTrustedInviteSent($any(card.item))
+                    : notificationKeyTrustedInvite($any(card.item))
+              )
+            "
+          >
+            <div class="notification-modal-card__row">
+              <div
+                class="notification-modal-card__avatar notification-modal-card__avatar--sm"
+                [class.notification-modal-card__avatar--placeholder]="
+                  card.kind === 'trusted-invite-sent'
+                    ? !trustedInviteInviteePhoto($any(card.item))
+                    : card.kind === 'family-access' && card.typeLabel === 'Request for your patient'
+                      ? !familyAccessRequesterPhoto($any(card.item))
+                      : card.kind === 'family-access'
+                        ? !familyAccessPatientPhoto($any(card.item))
+                        : !trustedInvitePatientPhoto($any(card.item))
+                "
+              >
+                <img
+                  *ngIf="
+                    card.kind === 'trusted-invite-sent' && trustedInviteInviteePhoto($any(card.item));
+                    else historyAvatarFallback
+                  "
+                  [src]="trustedInviteInviteePhoto($any(card.item))!"
+                  alt=""
+                />
+                <ng-template #historyAvatarFallback>
+                  <img
+                    *ngIf="
+                      card.kind === 'family-access' &&
+                        card.typeLabel === 'Request for your patient' &&
+                        familyAccessRequesterPhoto($any(card.item));
+                      else historyAvatarPatient
+                    "
+                    [src]="familyAccessRequesterPhoto($any(card.item))!"
+                    alt=""
+                  />
+                </ng-template>
+                <ng-template #historyAvatarPatient>
+                  <img
+                    *ngIf="card.kind === 'family-access' && familyAccessPatientPhoto($any(card.item)); else historyAvatarIcon"
+                    [src]="familyAccessPatientPhoto($any(card.item))!"
+                    alt=""
+                  />
+                </ng-template>
+                <ng-template #historyAvatarIcon>
+                  <img
+                    *ngIf="card.kind === 'trusted-invite' && trustedInvitePatientPhoto($any(card.item)); else historyAvatarIconOnly"
+                    [src]="trustedInvitePatientPhoto($any(card.item))!"
+                    alt=""
+                  />
+                </ng-template>
+                <ng-template #historyAvatarIconOnly>
+                  <ion-icon name="person" aria-hidden="true"></ion-icon>
+                </ng-template>
               </div>
-            </article>
-            </ng-container>
-
-            <ng-container *ngIf="sec.kind === 'trusted-invite-sent'">
-            <article
-              *ngFor="let inv of $any(sec.items)"
-              class="notification-modal-card notification-modal-card--compact"
-              [class.notification-modal-card--selected]="notificationSelectMode && isNotificationKeySelected(notificationKeyTrustedInvite(inv))"
-              (click)="onNotificationRowClick($event, notificationKeyTrustedInvite(inv))"
-            >
-              <div class="notification-modal-card__row">
-<div
-                  class="notification-modal-card__avatar notification-modal-card__avatar--sm"
-                  [class.notification-modal-card__avatar--placeholder]="!trustedInviteInviteePhoto(inv)"
-                >
-                  <img *ngIf="trustedInviteInviteePhoto(inv)" [src]="trustedInviteInviteePhoto(inv)" alt="" />
-                  <ion-icon *ngIf="!trustedInviteInviteePhoto(inv)" name="person" aria-hidden="true"></ion-icon>
-                </div>
-                <div class="notification-modal-card__main">
-                  <p class="notification-modal-card__meta">
-                    <span
-                      [class.notification-status--approved]="inv.status === 'accepted'"
-                      [class.notification-status--rejected]="inv.status === 'declined'"
-                    >
-                      {{ inv.status === 'accepted' ? 'Accepted' : 'Declined' }}
-                    </span>
-                    <span class="notification-modal-card__when" *ngIf="inv.updatedAt || inv.createdAt">
-                      {{ (inv.updatedAt || inv.createdAt) | date: 'medium' }}
-                    </span>
-                  </p>
+              <div class="notification-modal-card__main">
+                <ng-container *ngIf="card.kind === 'trusted-invite'">
                   <p class="notification-modal-card__text">
-                    <strong>{{ trustedInviteSentInviteeDisplayName(inv) }}</strong>
-                    · {{ inv.patientName || 'Patient' }}
+                    <strong>{{ $any(card.item).caregiverName || 'Caregiver' }}</strong>
                   </p>
-                </div>
-              </div>
-            </article>
-            </ng-container>
-
-            <ng-container *ngIf="sec.kind === 'family-access'">
-            <article
-              *ngFor="let h of $any(sec.items)"
-              class="notification-modal-card notification-modal-card--compact"
-              [class.notification-modal-card--selected]="notificationSelectMode && isNotificationKeySelected(notificationKeyFamilyAccess(h))"
-              (click)="onNotificationRowClick($event, notificationKeyFamilyAccess(h))"
-            >
-              <div class="notification-modal-card__row">
-<div
-                  class="notification-modal-card__avatar notification-modal-card__avatar--sm"
-                  [class.notification-modal-card__avatar--placeholder]="!familyAccessPatientPhoto(h)"
-                >
-                  <img *ngIf="familyAccessPatientPhoto(h)" [src]="familyAccessPatientPhoto(h)" alt="" />
-                  <ion-icon *ngIf="!familyAccessPatientPhoto(h)" name="person" aria-hidden="true"></ion-icon>
-                </div>
-                <div class="notification-modal-card__main">
-                  <p class="notification-modal-card__meta">
-                    <span [class.notification-status--approved]="h.status === 'approved'" [class.notification-status--rejected]="h.status === 'rejected'">
-                      {{ h.status === 'approved' ? 'Approved' : 'Declined' }}
-                    </span>
-                    <span class="notification-modal-card__when" *ngIf="h.updatedAt || h.createdAt">
-                      {{ (h.updatedAt || h.createdAt) | date: 'medium' }}
-                    </span>
-                  </p>
-                  <p class="notification-modal-card__text" *ngIf="sec.heading.includes('requests to you'); else historyFamilyAccessDefault">
-                    <strong>{{ h.requesterName || 'Member' }}</strong>
+                  <p class="notification-modal-card__kind">{{ card.typeLabel }}</p>
+                  <p class="notification-modal-card__detail">
+                    Patient: <strong>{{ $any(card.item).patientName || 'Unknown' }}</strong>
                     ·
-                    <strong>{{ h.patientName || 'Patient' }}</strong>
+                    <span
+                      [class.notification-status--approved]="$any(card.item).status === 'accepted'"
+                      [class.notification-status--rejected]="
+                        $any(card.item).status === 'declined' || $any(card.item).status === 'cancelled'
+                      "
+                    >
+                      {{ trustedInviteHistoryStatusLabel($any(card.item)) }}
+                    </span>
                   </p>
-                  <ng-template #historyFamilyAccessDefault>
-                    <p class="notification-modal-card__text">
-                      <strong>{{ h.patientName || 'Patient' }}</strong>
-                      <span *ngIf="caregiverLabelForFamilyAccess(h)">
-                        · caregiver <strong>{{ caregiverLabelForFamilyAccess(h) }}</strong>
-                      </span>
-                    </p>
-                  </ng-template>
-                </div>
+                </ng-container>
+
+                <ng-container *ngIf="card.kind === 'trusted-invite-sent'">
+                  <p class="notification-modal-card__text">
+                    <strong>{{ trustedInviteSentInviteeDisplayName($any(card.item)) }}</strong>
+                  </p>
+                  <p class="notification-modal-card__kind">{{ card.typeLabel }}</p>
+                  <p class="notification-modal-card__detail">
+                    Patient: <strong>{{ $any(card.item).patientName || 'Unknown' }}</strong>
+                    ·
+                    <span
+                      [class.notification-status--approved]="$any(card.item).status === 'accepted'"
+                      [class.notification-status--rejected]="
+                        $any(card.item).status === 'declined' || $any(card.item).status === 'cancelled'
+                      "
+                    >
+                      {{ trustedInviteHistoryStatusLabel($any(card.item)) }}
+                    </span>
+                  </p>
+                </ng-container>
+
+                <ng-container *ngIf="card.kind === 'family-access'">
+                  <p class="notification-modal-card__text">
+                    <strong>{{
+                      card.typeLabel === 'Request for your patient'
+                        ? $any(card.item).requesterName || 'Member'
+                        : $any(card.item).patientName || 'Patient'
+                    }}</strong>
+                  </p>
+                  <p class="notification-modal-card__kind">{{ card.typeLabel }}</p>
+                  <p class="notification-modal-card__detail">
+                    <ng-container *ngIf="card.typeLabel === 'Request for your patient'">
+                      Patient: <strong>{{ $any(card.item).patientName || 'Unknown' }}</strong>
+                    </ng-container>
+                    <ng-container *ngIf="card.typeLabel === 'Your access request' && caregiverLabelForFamilyAccess($any(card.item))">
+                      Caregiver: <strong>{{ caregiverLabelForFamilyAccess($any(card.item)) }}</strong>
+                    </ng-container>
+                    ·
+                    <span
+                      [class.notification-status--approved]="$any(card.item).status === 'approved'"
+                      [class.notification-status--rejected]="$any(card.item).status === 'rejected'"
+                    >
+                      {{ $any(card.item).status === 'approved' ? 'Approved' : 'Declined' }}
+                    </span>
+                  </p>
+                </ng-container>
+
+                <p class="notification-modal-card__date" *ngIf="$any(card.item).updatedAt || $any(card.item).createdAt">
+                  {{ ($any(card.item).updatedAt || $any(card.item).createdAt) | date: 'MMM d, y · h:mm a' }}
+                </p>
               </div>
-            </article>
-            </ng-container>
-          </ng-container>
+            </div>
+          </article>
 
           <button
             type="button"

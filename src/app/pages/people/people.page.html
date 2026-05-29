@@ -89,7 +89,7 @@
 
       <div class="area area-controls">
         <div class="audio-shell" [class.audio-shell--no-audio]="!currentCard.audio && !currentCard.audioPath">
-          <div class="audio-player" [class.audio-player--ghost]="!currentCard.audio && !currentCard.audioPath">
+          <div class="audio-player" *ngIf="currentCard.audio || currentCard.audioPath">
             <ion-button
               shape="round"
               size="small"
@@ -98,7 +98,6 @@
               type="button"
               (click)="toggleAudio(); $event.stopPropagation()"
               class="small-play-btn"
-              [disabled]="!currentCard.audio && !currentCard.audioPath"
               aria-label="Play memory audio">
               <ion-icon [name]="isPlaying ? 'pause' : 'play'"></ion-icon>
             </ion-button>
@@ -190,13 +189,9 @@
           placeholder="Enter name" />
       </div>
       
-      <div class="edit-actions">
-        <button type="button" class="action-btn-modal cancel-btn" (click)="closeEditModal()">
-          Cancel
-        </button>
-        <button type="button" class="action-btn-modal save-btn" (click)="saveCardEdit()">
-          Save
-        </button>
+      <div class="modal-buttons alala-modal-actions edit-card__actions">
+        <button type="button" class="back-button" (click)="closeEditModal()">CANCEL</button>
+        <button type="button" class="save-button" (click)="saveCardEdit()" [disabled]="!canSaveCardEdit">SAVE</button>
       </div>
     </div>
   </div>

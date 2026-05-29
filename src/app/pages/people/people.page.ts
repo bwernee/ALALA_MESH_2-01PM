@@ -24,6 +24,7 @@ import {
   patchFlashcardInList,
   saveBuiltinFlashcardEdit,
 } from '../../utils/flashcard-page-edit.util';
+import { getDuplicateFlashcardLabelToast } from '../../utils/flashcard-label-validation.util';
 
 interface PeopleCard {
   id?: string;
@@ -68,6 +69,15 @@ export class PeoplePage implements OnInit, OnDestroy {
   showCardMenu = false;
   editCardLabel = '';
   editCardImage = '';
+
+  get canSaveCardEdit(): boolean {
+    if (!this.currentCard?.id) return false;
+    const nextLabel = (this.editCardLabel || '').trim();
+    const prevLabel = (this.currentCard.label || '').trim();
+    const nextImg = (this.editCardImage || '').trim();
+    const prevImg = (flashcardDisplayImage(this.currentCard) || '').trim();
+    return !!nextLabel && (nextLabel !== prevLabel || nextImg !== prevImg);
+  }
 
   
   private audioContext: AudioContext | null = null;
@@ -127,6 +137,11 @@ export class PeoplePage implements OnInit, OnDestroy {
         this.applyFlashcardEventDetail(e.detail);
       }
     });
+
+    window.addEventListener('flashcard-deleted', (e: any) => {
+      if ((e.detail?.category || '').toLowerCase() !== 'people') return;
+      this.applyFlashcardDeleted(e.detail?.cardId);
+    });
   }
 
   ionViewWillLeave(): void {
@@ -137,16 +152,16 @@ export class PeoplePage implements OnInit, OnDestroy {
   async ionViewWillEnter() {
     this.loadPatientMode();
     const cached = this.getCards();
-    if (this.peopleCards.length === 0) {
+    if (cached.length) {
       this.peopleCards = cached;
-    } else if (cached.length) {
-      this.peopleCards = mergeFlashcardLists(this.peopleCards, cached);
     }
 
     const needsRemoteLoad = this.peopleCards.length === 0;
     if (needsRemoteLoad) {
       this.isPageLoading = true;
     }
+
+    const focusId = this.route.snapshot.queryParamMap.get('focusCard');
 
     if (this.peopleCards.length === 0) {
       this.currentCard = null;
@@ -155,6 +170,9 @@ export class PeoplePage implements OnInit, OnDestroy {
       if (this.peopleCards.length > 0 || !this.firebaseService.getCurrentUser()) {
         this.isPageLoading = false;
       }
+    } else if (focusId) {
+      const idx = this.peopleCards.findIndex((c) => c.id === focusId);
+      this.setCard(idx >= 0 ? idx : 0);
     } else if (!this.currentCard) {
       this.setCard(0);
     } else {
@@ -595,6 +613,17 @@ export class PeoplePage implements OnInit, OnDestroy {
       return;
     }
 
+    const dupToast = getDuplicateFlashcardLabelToast(
+      this.peopleCards,
+      label,
+      this.currentCard.id,
+      'memory-card'
+    );
+    if (dupToast) {
+      await this.confirmService.notify(dupToast.message, dupToast.title);
+      return;
+    }
+
     const ok = await this.confirmService.confirm({
       title: 'Save changes?',
       message: `Update “${label}”?`,
@@ -758,12 +787,32 @@ export class PeoplePage implements OnInit, OnDestroy {
     this.openImageModal();
   }
 
+  private applyFlashcardDeleted(cardId: string | undefined): void {
+    if (!cardId) return;
+    this.ngZone.run(() => {
+      const list = this.peopleCards.filter((c) => c.id !== cardId);
+      if (list.length === this.peopleCards.length) return;
+      this.peopleCards = list;
+      this.saveCards(list);
+      if (list.length > 0) {
+        this.setCard(Math.min(this.currentIndex, list.length - 1));
+      } else {
+        this.currentCard = null;
+        this.stopAudio();
+      }
+      this.cdr.markForCheck();
+    });
+  }
+
   private applyFlashcardEventDetail(detail: unknown): void {
     this.ngZone.run(() => {
-      const next = upsertFlashcardFromEvent(this.peopleCards, detail as Parameters<typeof upsertFlashcardFromEvent>[1]);
+      const payload = detail as Parameters<typeof upsertFlashcardFromEvent>[1];
+      const focusId = payload?.card?.id;
+      const next = upsertFlashcardFromEvent(this.peopleCards, payload);
       this.peopleCards = next;
       this.saveCards(next);
-      this.syncCurrentCardFromList(next);
+      const idx = focusId ? next.findIndex((c) => c.id === focusId) : 0;
+      this.setCard(idx >= 0 ? idx : 0);
       this.cdr.markForCheck();
     });
   }

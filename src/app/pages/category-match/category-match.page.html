@@ -25,7 +25,12 @@
       </div>
     </div>
 
-    <div *ngIf="gameCards.length === 0" class="empty-state empty-state--illustrated">
+    <div *ngIf="cardsLoading" class="cm-loading" aria-live="polite" aria-busy="true">
+      <ion-spinner name="crescent" aria-hidden="true"></ion-spinner>
+      <p>Loading memories…</p>
+    </div>
+
+    <div *ngIf="!cardsLoading && gameCards.length === 0" class="empty-state empty-state--illustrated">
       <div class="empty-state__blob" aria-hidden="true"></div>
       <div class="empty-state__card">
         <span class="empty-state__pin empty-state__pin--tr" aria-hidden="true">
@@ -38,17 +43,16 @@
           <ion-icon name="git-compare" class="empty-state__main-icon" aria-hidden="true"></ion-icon>
         </div>
       </div>
-      <h2 class="empty-state__title">Add memories to play</h2>
-      <p class="empty-state__copy">
-        Add some photos under People, Places, or Objects first.
-      </p>
-      <button type="button" class="empty-state__cta" (click)="goToAddFlashcard()">
-        <ion-icon name="add" aria-hidden="true"></ion-icon>
-        Add a photo
-      </button>
+      <h2 class="empty-state__title">Not enough images to start the game.</h2>
+      <p class="empty-state__copy">{{ notEnoughMessage }}</p>
+      <ul class="cm-requirements" aria-label="Image requirements">
+        <li>People {{ requirementCounts.people }}/{{ minPerCategory }}</li>
+        <li>Places {{ requirementCounts.places }}/{{ minPerCategory }}</li>
+        <li>Objects {{ requirementCounts.objects }}/{{ minPerCategory }}</li>
+      </ul>
     </div>
 
-    <div *ngIf="gameCards.length > 0 && !showIntro" class="game-container">
+    <div *ngIf="!cardsLoading && gameCards.length > 0 && !showIntro" class="game-container">
       <div class="question-card-wrapper" *ngIf="currentCard">
         <div class="quiz-media-stack">
           <div
@@ -64,7 +68,7 @@
       </div>
 
       <div class="options-container" *ngIf="!showResult && currentCard && !showGameComplete">
-        <div class="options-grid">
+        <div class="options-grid options-grid--stack-three">
           <button
             *ngFor="let cat of options; let i = index"
             type="button"

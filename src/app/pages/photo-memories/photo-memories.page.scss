@@ -130,6 +130,15 @@ ion-content.lavender-content::part(scroll) {
   -webkit-overflow-scrolling: touch !important;
 }
 
+/* Confirm / helper copy: keep it compact and readable */
+.confirm-modal__message,
+.modal-header p,
+.hint,
+.subhint {
+  font-size: 0.75rem !important;
+  line-height: 1.35 !important;
+}
+
 .lavender-container {
   display: flex;
   flex-direction: column;

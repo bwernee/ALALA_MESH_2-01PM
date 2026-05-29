@@ -374,6 +374,20 @@ button.header-icon--tap {
   ion-icon {
     font-size: 22px;
   }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.card-menu-btn--camera {
+  background: rgba(var(--app-primary-rgb), 0.1);
+  border: 1px solid rgba(var(--app-primary-rgb), 0.2);
+
+  ion-icon {
+    font-size: 24px;
+  }
 }
 
 .card-menu {
@@ -845,8 +859,65 @@ button.header-icon--tap {
   }
 }
 
+.patient-access-code-card {
+  .card-header {
+    display: none;
+  }
+}
+
 .patient-access-code-block {
-  padding: 4px 12px 14px;
+  padding: 10px 12px 12px;
+}
+
+.patient-access-code-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 10px;
+
+  &__icon {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(var(--app-primary-rgb), 0.1);
+    color: var(--app-primary);
+
+    ion-icon {
+      font-size: 17px;
+    }
+  }
+
+  &__text {
+    min-width: 0;
+    flex: 1;
+
+    h2 {
+      margin: 0 0 2px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--app-text);
+      line-height: 1.25;
+    }
+
+    p {
+      margin: 0;
+      font-size: 11px;
+      font-weight: 500;
+      color: #64748b;
+      line-height: 1.35;
+    }
+  }
+}
+
+.patient-access-code-copy {
+  --padding-start: 10px;
+  --padding-end: 10px;
+  font-size: 12px;
+  min-height: 32px;
 }
 
 .patient-access-code-row {
@@ -860,10 +931,10 @@ button.header-icon--tap {
 .patient-access-code-value {
   flex: 1;
   min-width: 0;
-  font-size: 1rem;
+  font-size: 0.92rem;
   font-weight: 600;
   letter-spacing: 0.04em;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border-radius: 12px;
   background: #ffffff;
   border: 1px solid rgba(var(--app-primary-rgb), 0.2);
@@ -1012,5 +1083,184 @@ button.header-icon--tap {
   .btn-confirm {
     --background: linear-gradient(135deg, var(--app-primary) 0%, var(--app-primary) 100%);
     --color: #fff;
+  }
+}
+
+.patient-edit-modal-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--app-modal-backdrop-fill, rgba(0, 0, 0, 0.3));
+  box-sizing: border-box;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+}
+
+.patient-edit-modal {
+  position: relative;
+  width: 100%;
+  max-width: min(var(--app-modal-sheet-max-width, 400px), 100%);
+  max-height: min(78vh, 640px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 28px 22px 18px;
+  border-radius: var(--app-modal-radius, 24px);
+  background: #ffffff;
+  border: var(--app-modal-outline, 1.5px solid rgba(var(--app-primary-rgb), 0.38));
+  font-family: 'Poppins', sans-serif;
+  box-sizing: border-box;
+
+  .modal-header {
+    text-align: center;
+    margin-bottom: 16px;
+
+    h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--app-primary);
+    }
+
+    p {
+      margin: 8px 0 0;
+      font-size: 14px;
+      color: #64748b;
+    }
+  }
+
+  .modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+
+  .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--app-primary);
+    }
+  }
+
+  .input-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: #ffffff;
+    border: 1.5px solid rgba(var(--app-primary-rgb), 0.2);
+    border-radius: 16px;
+    padding: 14px 16px;
+    box-sizing: border-box;
+
+    ion-icon {
+      font-size: 20px;
+      color: var(--app-primary);
+      flex-shrink: 0;
+    }
+
+    input {
+      flex: 1;
+      border: none;
+      outline: none;
+      font-size: 15px;
+      font-family: inherit;
+      color: var(--app-text);
+      background: transparent;
+    }
+  }
+
+  .modal-close {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    width: 32px;
+    height: 32px;
+    border: none;
+    background: transparent;
+    color: var(--app-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+
+    ion-icon {
+      font-size: 24px;
+    }
+  }
+  .patient-edit-modal__photo-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 10px;
+    justify-content: flex-start;
+  }
+
+  .patient-edit-modal__photo-btn {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(var(--app-primary-rgb), 0.28);
+    background: rgba(var(--app-primary-rgb), 0.08);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    ion-icon {
+      font-size: 22px;
+      color: var(--app-primary);
+    }
+  }
+
+  .patient-edit-modal__photo-hint {
+    font-size: 12px;
+    color: #64748b;
+    font-weight: 500;
+  }
+
+  .patient-edit-modal__birthday-inputwrap {
+    cursor: pointer;
+  }
+
+  .patient-edit-modal__selectwrap {
+    padding-block: 0;
+  }
+
+  .patient-edit-modal__select {
+    width: 100%;
+    margin: 0;
+    --padding-start: 0;
+    --padding-end: 0;
+  }
+
+  .patient-edit-modal__scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    margin-bottom: 12px;
+    padding-right: 2px;
+  }
+
+  .patient-edit-modal__footer {
+    flex-shrink: 0;
+    margin-top: 0;
   }
 }

@@ -46,7 +46,7 @@ import { userFacingFirebaseError } from '../utils/firebase-error-message.util';
 /** Firestore UID of the caregiver who owns the selected patient's data (trusted family uses another user's patient tree). */
 export const PATIENT_OWNER_CAREGIVER_LS_KEY = 'patientOwnerCaregiverId';
 
-export type TrustedPatientInviteStatus = 'pending' | 'accepted' | 'declined';
+export type TrustedPatientInviteStatus = 'pending' | 'accepted' | 'declined' | 'cancelled';
 
 export interface TrustedPatientInvite {
   id: string;
@@ -354,6 +354,8 @@ interface GameSession {
   studySetSize?: number;
   items?: {
     correctAnswer: string;
+    /** Personal Recall: image URL for resolving the current photo name in session history. */
+    imageSrc?: string;
     selectedAnswer: string;
     isCorrect: boolean;
     durationSeconds?: number;
@@ -4165,7 +4167,9 @@ export class FirebaseService {
     const x = d.data() as Record<string, unknown>;
     const st = String(x['status'] || '').trim().toLowerCase();
     const status: TrustedPatientInviteStatus =
-      st === 'accepted' || st === 'declined' || st === 'pending' ? st : 'pending';
+      st === 'accepted' || st === 'declined' || st === 'pending' || st === 'cancelled'
+        ? st
+        : 'pending';
     const cn = x['caregiverName'];
     const pn = x['patientName'];
     const cph = x['caregiverPhotoUrl'];
@@ -4228,7 +4232,9 @@ export class FirebaseService {
     );
     const snap = await getDocs(qy);
     const rows = snap.docs.map((d) => this.mapTrustedPatientInviteDoc(d));
-    const done = rows.filter((r) => r.status === 'accepted' || r.status === 'declined');
+    const done = rows.filter(
+      (r) => r.status === 'accepted' || r.status === 'declined' || r.status === 'cancelled'
+    );
     done.sort((a, b) => {
       const ta = Date.parse(String(a.updatedAt || a.createdAt || '')) || 0;
       const tb = Date.parse(String(b.updatedAt || b.createdAt || '')) || 0;
@@ -4249,7 +4255,9 @@ export class FirebaseService {
     );
     const snap = await getDocs(qy);
     const rows = snap.docs.map((d) => this.mapTrustedPatientInviteDoc(d));
-    const done = rows.filter((r) => r.status === 'accepted' || r.status === 'declined');
+    const done = rows.filter(
+      (r) => r.status === 'accepted' || r.status === 'declined' || r.status === 'cancelled'
+    );
     done.sort((a, b) => {
       const ta = Date.parse(String(a.updatedAt || a.createdAt || '')) || 0;
       const tb = Date.parse(String(b.updatedAt || b.createdAt || '')) || 0;
@@ -4443,7 +4451,10 @@ export class FirebaseService {
     if (String(d['status'] || '') !== 'pending') {
       throw new Error('This invitation is no longer pending.');
     }
-    await deleteDoc(ref);
+    await updateDoc(ref, {
+      status: 'cancelled',
+      updatedAt: new Date().toISOString(),
+    });
   }
 
   private async getSelectedPatientDisplayNameForCaregiverPatient(
@@ -5079,7 +5090,10 @@ export class FirebaseService {
         console.warn('ensurePatientJoinCodeIfAbsent:', e)
       );
 
-      return this.sortPatientsByNewest(patients);
+      const fromGrants = await this.loadPatientsFromActiveAccessGrantsForUid(cgId);
+      return this.sortPatientsByNewest(
+        this.mergeOwnPatientsWithCrossCaregiverGrantPatients(patients, fromGrants, cgId)
+      );
     } catch (error) {
       console.error('Error getting patients:', error);
       throw error;
@@ -5302,19 +5316,50 @@ export class FirebaseService {
         return patients;
       };
 
-      const emitOwn = async (snapshot: QuerySnapshot<DocumentData>) => {
-        if (cancelled) return;
+      let lastOwnSnap: QuerySnapshot<DocumentData> | null = null;
+      let grantsUnsub: Unsubscribe | null = null;
+
+      const emitMerged = async () => {
+        if (cancelled || !lastOwnSnap) return;
         try {
-          const own = await buildOwnPatientsFromSnapshot(snapshot);
-          onChange(this.sortPatientsByNewest(own));
+          const own = await buildOwnPatientsFromSnapshot(lastOwnSnap);
+          const fromGrants = await this.loadPatientsFromActiveAccessGrantsForUid(cgId);
+          onChange(
+            this.sortPatientsByNewest(
+              this.mergeOwnPatientsWithCrossCaregiverGrantPatients(own, fromGrants, cgId)
+            )
+          );
         } catch (e) {
           console.warn('subscribeToPatients (caregiver):', e);
         }
       };
 
-      innerUnsub = onSnapshot(patientsRef, (snap) => {
-        void emitOwn(snap);
+      const patientsUnsub = onSnapshot(patientsRef, (snap) => {
+        lastOwnSnap = snap;
+        void emitMerged();
       });
+
+      const grantsQy = query(
+        collection(this.firestore, 'patientAccessGrants'),
+        where('familyMemberId', '==', uid),
+        where('status', '==', 'active')
+      );
+      grantsUnsub = onSnapshot(grantsQy, () => {
+        void emitMerged();
+      });
+
+      innerUnsub = () => {
+        try {
+          patientsUnsub();
+        } catch {
+          /* ignore */
+        }
+        try {
+          grantsUnsub?.();
+        } catch {
+          /* ignore */
+        }
+      };
     });
 
     return () => {

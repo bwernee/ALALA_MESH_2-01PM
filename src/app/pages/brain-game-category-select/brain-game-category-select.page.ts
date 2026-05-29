@@ -6,6 +6,8 @@ import { ConfirmService } from '../../services/confirm.service';
 
 const CATEGORIES_KEY = 'alala_custom_categories_v1';
 const CARDS_PREFIX = 'alala_cards_';
+/** Name That Memory needs 4 photos (1 correct + 3 choices). */
+const MIN_PHOTOS_TO_PLAY = 4;
 
 interface CustomCategory {
   id: string;
@@ -20,7 +22,7 @@ interface CustomCategory {
   standalone: false
 })
 export class BrainGameCategorySelectPage implements OnInit, ViewWillEnter {
-  gameKey: 'name-that-memory' | 'category-match' = 'name-that-memory';
+  gameKey: 'name-that-memory' = 'name-that-memory';
   pageTitle = '';
   counts: { people: number; places: number; objects: number; custom: Record<string, number> } = {
     people: 0,
@@ -65,22 +67,18 @@ export class BrainGameCategorySelectPage implements OnInit, ViewWillEnter {
 
   ngOnInit(): void {
     const g = this.resolveGameRouteParam();
+    // Category Match opens directly from Brain Games — this screen is Name That Memory only.
     if (g === 'category-match') {
-      this.gameKey = 'category-match';
-    } else if (g === 'name-that-memory') {
+      void this.router.navigate(['/brain-games'], { replaceUrl: true });
+      return;
+    }
+    if (g === 'name-that-memory') {
       this.gameKey = 'name-that-memory';
     } else {
       void this.router.navigate(['/brain-games']);
       return;
     }
 
-    // Category Match no longer needs a "Pick a memory set" screen.
-    if (this.gameKey === 'category-match') {
-      void this.router.navigate(['/category-match'], { replaceUrl: true });
-      return;
-    }
-
-    // Only Name That Memory reaches here (Category Match returns above)
     this.pageTitle = 'Name That Memory';
     this.loadUserCategories();
     void this.refreshCounts();
@@ -186,17 +184,39 @@ export class BrainGameCategorySelectPage implements OnInit, ViewWillEnter {
     }
   }
 
+  formatPhotoCount(count: number): string {
+    const n = Math.max(0, Math.floor(count));
+    return n === 1 ? '1 photo' : `${n} photos`;
+  }
+
   pickBuiltin(b: 'people' | 'places' | 'objects'): void {
-    if ((this.counts[b] ?? 0) < 1) {
-      void this.confirmService.notifyEmpty('No items available.');
+    const n = this.counts[b] ?? 0;
+    if (n < 1) {
+      void this.confirmService.notify('No photos available.', 'No photos available');
+      return;
+    }
+    if (n < MIN_PHOTOS_TO_PLAY) {
+      void this.confirmService.notify(
+        `Add at least ${MIN_PHOTOS_TO_PLAY} photos in ${b} to play.`,
+        'Not enough photos'
+      );
       return;
     }
     void this.router.navigate([`/${this.gameKey}`], { queryParams: { builtin: b } });
   }
 
   pickCustom(id: string): void {
-    if ((this.counts.custom[id] ?? 0) < 1) {
-      void this.confirmService.notifyEmpty('No items available.');
+    const n = this.counts.custom[id] ?? 0;
+    if (n < 1) {
+      void this.confirmService.notify('No photos available.', 'No photos available');
+      return;
+    }
+    if (n < MIN_PHOTOS_TO_PLAY) {
+      const name = this.userCategories.find((c) => c.id === id)?.name || 'this category';
+      void this.confirmService.notify(
+        `Add at least ${MIN_PHOTOS_TO_PLAY} photos in ${name} to play.`,
+        'Not enough photos'
+      );
       return;
     }
     void this.router.navigate([`/${this.gameKey}`], { queryParams: { custom: id } });

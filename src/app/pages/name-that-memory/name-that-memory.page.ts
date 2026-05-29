@@ -79,6 +79,10 @@ type Selection =
 // Local storage keys for custom categories
 const CATEGORIES_KEY = 'alala_custom_categories_v1';
 const CARDS_PREFIX = 'alala_cards_';
+/** Gameplay needs four distinct photo labels (one correct + three choices). */
+const MIN_PHOTOS_TO_PLAY = 4;
+/** Session is always 10 rounds (with reuse when needed). */
+const SESSION_ROUNDS = 10;
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // COMPONENT
@@ -147,7 +151,7 @@ export class NameThatMemoryPage implements OnInit, OnDestroy {
   currentQuestion = 0;
   
   /** Total questions in this game session */
-  totalQuestions = 10;
+  totalQuestions = SESSION_ROUNDS;
   
   /** Number of correct answers */
   correctAnswers = 0;
@@ -182,6 +186,11 @@ export class NameThatMemoryPage implements OnInit, OnDestroy {
   
   /** Labels that have already been asked (to reduce repeats) */
   private askedLabels = new Set<string>();
+
+  /** Pre-generated 10-round schedule for this session (cards can repeat). */
+  private sessionDeck: GameCard[] = [];
+  private sessionDeckIndex = 0;
+  private lastDeckLabel = '';
   
   /** Timestamp when the game started (for duration tracking) */
   private gameStartTime = 0;
@@ -204,6 +213,16 @@ export class NameThatMemoryPage implements OnInit, OnDestroy {
   /** Guard to avoid recording a question twice. */
   private recordedThisQuestion = false;
 
+  /** Prevents stacked “How to play” modals when setup runs more than once. */
+  private introModalBusy = false;
+
+  private introScheduleGen = 0;
+
+  /** Suppress intro after leaving or during play-again restart. */
+  private skipIntroOnNextSetup = false;
+
+  private endingGame = false;
+
   // ─────────────────────────────────────────────────────────────────────────────
   // SUBSCRIPTIONS & TIMERS
   // ─────────────────────────────────────────────────────────────────────────────
@@ -211,15 +230,7 @@ export class NameThatMemoryPage implements OnInit, OnDestroy {
   /** Firebase subscription cleanup function */
   private flashcardsUnsub?: any;
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // FALLBACK NAMES (used when there aren't enough distinct wrong answers)
-  // ─────────────────────────────────────────────────────────────────────────────
-  
-  private readonly DEFAULT_NAMES = [
-    'Aurelia', 'Thaddeus', 'Isolde', 'Cassian', 'Mirella',
-    'Osric', 'Linnea', 'Percival', 'Elowen', 'Soren',
-    'Calliope', 'Evander', 'Brielle', 'Lucian', 'Marisol'
-  ];
+  // NOTE: No fallback names. All answer choices must come from uploaded flashcards only.
 
   constructor(
     private router: Router,
@@ -270,12 +281,6 @@ export class NameThatMemoryPage implements OnInit, OnDestroy {
   ionViewWillEnter() {
     this.userCategories = this.getAllUserCategories();
     this.computeCounts();
-
-    // Always start over when returning to this game.
-    if (this.selectedFilter) {
-      this.setupNewRun();
-    }
-    this.showIntro = true;
 
     // Hardware back button confirmation.
     try {
@@ -347,9 +352,19 @@ export class NameThatMemoryPage implements OnInit, OnDestroy {
       return !!c.label && !!c.image; // Require label and image
     });
 
-    // Set total questions (max 10, bounded by unique labels)
+    // Set total questions (always 10 rounds, with randomized reuse)
     const uniqueCount = new Set(this.gameCards.map(c => c.label.toLowerCase())).size;
-    this.totalQuestions = Math.min(10, Math.max(uniqueCount, 0));
+    if (uniqueCount < MIN_PHOTOS_TO_PLAY) {
+      this.gameCards = [];
+      this.totalQuestions = 0;
+      void this.confirmService.notify(
+        `Add at least ${MIN_PHOTOS_TO_PLAY} photos in this category to play.`,
+        'Not enough photos'
+      );
+      void this.router.navigate(['/brain-game-category', 'name-that-memory'], { replaceUrl: true });
+      return;
+    }
+    this.totalQuestions = SESSION_ROUNDS;
 
     // Reset all game state
     this.currentCard = null;
@@ -363,16 +378,42 @@ export class NameThatMemoryPage implements OnInit, OnDestroy {
     this.showGameComplete = false;
     this.shouldCompleteAfterResult = false;
     this.askedLabels.clear();
+    this.sessionDeck = [];
+    this.sessionDeckIndex = 0;
+    this.lastDeckLabel = '';
+    this.sessionItems = [];
+    this.questionStartTime = 0;
+    this.recordedThisQuestion = false;
+    this.endingGame = false;
     this.gameStartTime = Date.now();
-    this.showIntro = true;
 
-    // Start happens after user confirms the intro modal.
-    void this.presentHowToPlayModal();
+    if (this.skipIntroOnNextSetup) {
+      this.skipIntroOnNextSetup = false;
+      this.showIntro = false;
+      if (this.gameCards.length > 0 && this.totalQuestions > 0) {
+        this.buildSessionDeck();
+        this.startNewQuestion();
+      }
+      return;
+    }
+
+    this.showIntro = true;
+    this.scheduleHowToPlayIntro();
+  }
+
+  private scheduleHowToPlayIntro(): void {
+    this.introScheduleGen++;
+    const gen = this.introScheduleGen;
+    queueMicrotask(() => {
+      if (gen !== this.introScheduleGen) return;
+      void this.presentHowToPlayModal();
+    });
   }
 
   startGameFromIntro() {
     this.showIntro = false;
     if (this.gameCards.length > 0 && this.totalQuestions > 0) {
+      this.buildSessionDeck();
       this.startNewQuestion();
     }
   }
@@ -380,8 +421,13 @@ export class NameThatMemoryPage implements OnInit, OnDestroy {
   private async presentHowToPlayModal(): Promise<void> {
     if (this.gameCards.length === 0 || this.totalQuestions <= 0) return;
     if (!this.showIntro) return;
+    if (this.showGameComplete) return;
+    if (this.introModalBusy) return;
 
-    const ok = await this.confirmService.confirm({
+    this.introModalBusy = true;
+    let ok = false;
+    try {
+      ok = await this.confirmService.confirm({
       title: 'How to play',
       message: [
         'Read this first:',
@@ -393,7 +439,10 @@ export class NameThatMemoryPage implements OnInit, OnDestroy {
       confirmText: 'Start',
       cancelText: 'Back',
       showDismiss: true,
-    });
+      });
+    } finally {
+      this.introModalBusy = false;
+    }
 
     if (!ok) {
       void this.router.navigate(['/brain-games']);
@@ -605,51 +654,98 @@ export class NameThatMemoryPage implements OnInit, OnDestroy {
    * - Shuffles options randomly
    */
   private startNewQuestion() {
-    // End the game if needed
-    if (this.currentQuestion >= this.totalQuestions || this.gameCards.length === 0) {
+    if (this.gameCards.length === 0) {
+      this.endGame();
+      return;
+    }
+    if (this.sessionItems.length >= this.totalQuestions) {
       this.endGame();
       return;
     }
 
-    this.currentQuestion += 1;
+    this.currentQuestion = this.sessionItems.length + 1;
 
-    // Pick a random card that hasn't been asked yet
-    const pool = this.gameCards.filter(c => !this.askedLabels.has(c.label));
-    const base = pool.length ? pool : this.gameCards;
-    const card = base[Math.floor(Math.random() * base.length)];
-    this.askedLabels.add(card.label);
-    this.currentCard = card;
+    if (!this.sessionDeck.length) {
+      this.buildSessionDeck();
+    }
+    const next = this.sessionDeck[this.sessionDeckIndex] || this.sessionDeck[0];
+    this.sessionDeckIndex = Math.min(this.sessionDeckIndex + 1, this.sessionDeck.length);
+    this.currentCard = next;
     this.questionStartTime = Date.now();
     this.recordedThisQuestion = false;
 
     // Maghimo ug sayop nga answer options
-    const correct = card.label;
-    const allOtherLabels = this.gameCards
-      .filter(c => c.label !== correct)
-      .map(c => c.label);
-
-    // Filter out labels that are too similar to the correct answer
-    const filtered = allOtherLabels.filter(l => !this.isSimilar(l, correct));
-    const poolNames = this.shuffle([...filtered]);
-
-    // Add fallback names if we don't have enough wrong answers
-    const userAllLabels = new Set(this.gameCards.map(c => this.normalizeToken(c.label)));
-    const defaultFillers = this.DEFAULT_NAMES
-      .filter(n => !this.isSimilarToAny(n, userAllLabels))
-      .filter(n => !this.isSimilar(n, correct));
-    
-    while (poolNames.length < 3 && defaultFillers.length > 0) {
-      poolNames.push(defaultFillers.shift()!);
-    }
-
-    // Maghimo ug mag-shuffle sa final options
-    const four = [correct, ...poolNames.slice(0, 3)];
+    const correct = next.label;
+    const distinct = Array.from(
+      new Set(this.gameCards.map(c => (c.label || '').trim()).filter(Boolean))
+    );
+    const wrongPool = distinct.filter(l => l !== correct);
+    const wrongs = this.sampleWithoutReplacement(wrongPool, 3);
+    const four = [correct, ...wrongs];
     this.options = this.shuffle(four);
     
     // Reset result state
     this.showResult = false;
     this.isCorrect = false;
     this.shouldCompleteAfterResult = false;
+  }
+
+  /** Build a 10-round deck using uploaded flashcards only (randomized reuse). */
+  private buildSessionDeck(): void {
+    const byLabel = new Map<string, GameCard[]>();
+    for (const c of this.gameCards) {
+      const label = (c.label || '').trim();
+      if (!label) continue;
+      const key = label.toLowerCase();
+      const arr = byLabel.get(key) || [];
+      arr.push(c);
+      byLabel.set(key, arr);
+    }
+    const labelKeys = Array.from(byLabel.keys());
+    if (labelKeys.length < MIN_PHOTOS_TO_PLAY) {
+      this.sessionDeck = [];
+      this.sessionDeckIndex = 0;
+      return;
+    }
+
+    // Choose up to 10 distinct labels for the session.
+    const chosenLabelKeys =
+      labelKeys.length > SESSION_ROUNDS
+        ? this.sampleWithoutReplacement(labelKeys, SESSION_ROUNDS)
+        : [...labelKeys];
+
+    // Expand to exactly 10 rounds with reuse and avoid immediate repetition.
+    const schedule: string[] = [];
+    let last = (this.lastDeckLabel || '').toLowerCase();
+    while (schedule.length < SESSION_ROUNDS) {
+      const chunk = this.shuffle(chosenLabelKeys);
+      for (const lk of chunk) {
+        if (schedule.length >= SESSION_ROUNDS) break;
+        if (lk === last && chunk.length > 1) continue;
+        schedule.push(lk);
+        last = lk;
+      }
+      if (chunk.length === 1 && schedule.length < SESSION_ROUNDS) {
+        // Only one label in play (shouldn't happen with MIN=4), but guard anyway.
+        schedule.push(chunk[0]);
+      }
+    }
+
+    this.sessionDeck = schedule.map((lk) => {
+      const choices = byLabel.get(lk) || [];
+      return choices.length ? choices[Math.floor(Math.random() * choices.length)] : this.gameCards[0];
+    });
+    this.sessionDeckIndex = 0;
+    this.lastDeckLabel = schedule[schedule.length - 1] || '';
+  }
+
+  private sampleWithoutReplacement<T>(arr: T[], n: number): T[] {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a.slice(0, Math.max(0, Math.min(n, a.length)));
   }
 
   // ═══════════════════════════════════════════════════════════════════════════════
@@ -669,7 +765,7 @@ export class NameThatMemoryPage implements OnInit, OnDestroy {
     this.recordQuestion(choice, false);
 
     // Check whether this is the last question
-    this.shouldCompleteAfterResult = (this.currentQuestion >= this.totalQuestions);
+    this.shouldCompleteAfterResult = this.sessionItems.length >= this.totalQuestions;
     this.showResult = true;
   }
 
@@ -682,8 +778,7 @@ export class NameThatMemoryPage implements OnInit, OnDestroy {
 
     this.recordQuestion(null, true);
 
-    // Continue to the next question or end the game
-    if (this.currentQuestion >= this.totalQuestions) {
+    if (this.sessionItems.length >= this.totalQuestions) {
       this.endGame();
     } else {
       this.startNewQuestion();
@@ -694,7 +789,7 @@ export class NameThatMemoryPage implements OnInit, OnDestroy {
   continueGame() {
     this.showResult = false;
 
-    if (this.shouldCompleteAfterResult || this.currentQuestion >= this.totalQuestions) {
+    if (this.shouldCompleteAfterResult || this.sessionItems.length >= this.totalQuestions) {
       this.shouldCompleteAfterResult = false;
       this.endGame();
     } else {
@@ -719,12 +814,15 @@ export class NameThatMemoryPage implements OnInit, OnDestroy {
 
   /** End the game and save progress */
   async endGame() {
-    // Compute total game time
-    const totalTimeSeconds = this.gameStartTime > 0 
-      ? Math.round((Date.now() - this.gameStartTime) / 1000) 
-      : 0;
+    if (this.endingGame || this.showGameComplete) return;
+    this.endingGame = true;
 
-    // Prepare session data for progress tracking
+    this.showResult = false;
+    this.showGameComplete = true;
+
+    const totalTimeSeconds =
+      this.gameStartTime > 0 ? Math.round((Date.now() - this.gameStartTime) / 1000) : 0;
+
     const sessionData = {
       category: this.getCategoryName(),
       totalQuestions: this.totalQuestions,
@@ -732,38 +830,51 @@ export class NameThatMemoryPage implements OnInit, OnDestroy {
       skipped: this.skipCount,
       totalTime: totalTimeSeconds,
       items: this.sessionItems.slice(),
-      timestamp: Date.now()
+      timestamp: Date.now(),
     };
 
-    // I-save sa Firebase progress
+    void this.persistGameSession(sessionData);
+  }
+
+  private async persistGameSession(sessionData: {
+    category: string;
+    totalQuestions: number;
+    correctAnswers: number;
+    skipped: number;
+    totalTime: number;
+    items: Array<{
+      correctAnswer: string;
+      selectedAnswer: string | null;
+      isCorrect: boolean;
+      durationSeconds: number;
+    }>;
+    timestamp: number;
+  }): Promise<void> {
     try {
       await ProgressPage.saveGameSession(
-        this.firebaseService, 
-        sessionData, 
+        this.firebaseService,
+        sessionData,
         (window as any).progressPageInstance
       );
     } catch (error) {
       console.error('Error saving Name That Memory session:', error);
     }
 
-    // I-save sad sa local storage history
     try {
       const key = 'nameThatMemoryHistory';
       const history: any[] = JSON.parse(localStorage.getItem(key) || '[]');
       history.push({
         endedAt: new Date().toISOString(),
-        totalQuestions: this.totalQuestions,
-        correctAnswers: this.correctAnswers,
-        skipCount: this.skipCount,
+        totalQuestions: sessionData.totalQuestions,
+        correctAnswers: sessionData.correctAnswers,
+        skipCount: sessionData.skipped,
         skippedCardIds: this.skippedCardIds,
-        filter: this.selectedFilter
+        filter: this.selectedFilter,
       });
       localStorage.setItem(key, JSON.stringify(history));
-    } catch {}
-
-    // Show completion modal
-    this.showResult = false;
-    this.showGameComplete = true;
+    } catch {
+      /* ignore */
+    }
   }
 
   private recordQuestion(selectedAnswer: string | null, skipped: boolean): void {
@@ -820,8 +931,13 @@ export class NameThatMemoryPage implements OnInit, OnDestroy {
     this.router.navigate(['/add-flashcard']);
   }
 
-  /** Restart the game using the same category */
+  /** Restart the game using the same category (no How to play loop). */
   playAgain() {
+    this.introScheduleGen++;
+    this.showGameComplete = false;
+    this.showResult = false;
+    this.shouldCompleteAfterResult = false;
+    this.skipIntroOnNextSetup = true;
     this.setupNewRun();
   }
 
@@ -853,6 +969,7 @@ export class NameThatMemoryPage implements OnInit, OnDestroy {
   }
 
   private resetForRestart() {
+    this.introScheduleGen++;
     this.currentCard = null;
     this.options = [];
     this.currentQuestion = 0;
@@ -860,12 +977,15 @@ export class NameThatMemoryPage implements OnInit, OnDestroy {
     this.correctAnswers = 0;
     this.skipCount = 0;
     this.skippedCardIds = [];
+    this.sessionItems = [];
     this.showResult = false;
     this.isCorrect = false;
     this.showGameComplete = false;
     this.shouldCompleteAfterResult = false;
     this.askedLabels.clear();
     this.gameStartTime = 0;
+    this.endingGame = false;
+    this.skipIntroOnNextSetup = false;
   }
 
   // ═══════════════════════════════════════════════════════════════════════════════
@@ -876,8 +996,7 @@ export class NameThatMemoryPage implements OnInit, OnDestroy {
   private getAnsweredCount(): number {
     if (this.totalQuestions <= 0) return 0;
     if (this.showGameComplete) return this.totalQuestions;
-    if (this.showResult) return this.currentQuestion;
-    return Math.max(0, this.currentQuestion - 1);
+    return Math.min(this.sessionItems.length, this.totalQuestions);
   }
 
   /** Progress bar percentage (0-100) */

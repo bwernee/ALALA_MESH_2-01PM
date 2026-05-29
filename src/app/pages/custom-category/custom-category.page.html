@@ -16,7 +16,7 @@
         </div>
       </div>
       <div gh-right>
-        <ion-button class="add-btn app-header__settings" fill="clear" [routerLink]="['/add-flashcard']" [queryParams]="{ defaultCategoryId: id }" *ngIf="!isPatientMode" aria-label="Add Card">
+        <ion-button class="add-btn app-header__settings" fill="clear" [routerLink]="['/add-flashcard']" [queryParams]="{ defaultCategoryId: id }" *ngIf="!isPatientMode" aria-label="Add Photo">
           <ion-icon name="add-outline"></ion-icon>
         </ion-button>
       </div>
@@ -37,9 +37,9 @@
           <ion-icon name="grid" class="empty-state__main-icon" aria-hidden="true"></ion-icon>
         </div>
       </div>
-      <h2 class="empty-state__title">No Items yet</h2>
-      <p class="empty-state__copy" *ngIf="!isPatientMode">Tap + to add something.</p>
-      <p class="empty-state__copy" *ngIf="isPatientMode">Nothing saved here yet.</p>
+      <h2 class="empty-state__title">No Photos yet</h2>
+      <p class="empty-state__copy" *ngIf="!isPatientMode">Add a name and photo, or tap + when you’re ready.</p>
+      <p class="empty-state__copy" *ngIf="isPatientMode">No photos have been added yet.</p>
       <button
         type="button"
         class="empty-state__cta"
@@ -47,7 +47,7 @@
         routerLink="/add-flashcard"
         [queryParams]="{ defaultCategoryId: id }">
         <ion-icon name="add" aria-hidden="true"></ion-icon>
-        Add Item
+        Add Photo
       </button>
     </div>
 
@@ -77,7 +77,7 @@
         <div class="image-container" (click)="openImageModal()">
           <img
             [src]="currentCard.image"
-            [alt]="currentCard.label || 'Item'"
+            [alt]="currentCard.label || 'Photo'"
           />
         </div>
       </div>
@@ -85,7 +85,7 @@
       
       <div class="area area-controls">
         <div class="audio-shell" [class.audio-shell--no-audio]="!currentCard.audio && !currentCard.audioPath">
-          <div class="audio-player" [class.audio-player--ghost]="!currentCard.audio && !currentCard.audioPath">
+          <div class="audio-player" *ngIf="currentCard.audio || currentCard.audioPath">
             <ion-button
               shape="round"
               size="small"
@@ -164,7 +164,7 @@
         class="viewer-reels-flashcard-img"
         *ngIf="currentCard?.image"
         [src]="currentCard?.image"
-        [alt]="currentCard?.label || 'Item'" />
+        [alt]="currentCard?.label || 'Photo'" />
     </div>
   </div>
   <div class="edit-overlay" *ngIf="showEditModal" (click)="closeEditModal()">
@@ -173,26 +173,9 @@
         <ion-icon name="close"></ion-icon>
       </button>
       
-      <h3 class="edit-title">Edit Item</h3>
+      <h3 class="edit-title">Edit {{ categoryName || 'Photo' }}</h3>
       
-      <div class="edit-image-section">
-        <div class="image-preview">
-          <img [src]="editCardImage" alt="Preview" *ngIf="editCardImage" />
-          <div class="no-image" *ngIf="!editCardImage">
-            <ion-icon name="image-outline"></ion-icon>
-          </div>
-        </div>
-        <button type="button" class="change-image-btn" (click)="triggerImagePicker()">
-          <ion-icon name="camera-outline"></ion-icon>
-          Change Photo
-        </button>
-        <input 
-          type="file" 
-          accept="image/*" 
-          class="hidden-input" 
-          #editImageInput
-          (change)="onEditImageSelected($event)" />
-      </div>
+      <app-flashcard-edit-photo-section [(imageUrl)]="editCardImage"></app-flashcard-edit-photo-section>
       
       <div class="edit-form">
         <label class="form-label">Name</label>
@@ -203,13 +186,9 @@
           placeholder="Enter name" />
       </div>
       
-      <div class="edit-actions">
-        <button type="button" class="action-btn-modal cancel-btn" (click)="closeEditModal()">
-          Cancel
-        </button>
-        <button type="button" class="action-btn-modal save-btn" (click)="saveCardEdit()">
-          Save
-        </button>
+      <div class="modal-buttons alala-modal-actions edit-card__actions">
+        <button type="button" class="back-button" (click)="closeEditModal()">CANCEL</button>
+        <button type="button" class="save-button" (click)="saveCardEdit()" [disabled]="!canSaveCardEdit">SAVE</button>
       </div>
     </div>
   </div>

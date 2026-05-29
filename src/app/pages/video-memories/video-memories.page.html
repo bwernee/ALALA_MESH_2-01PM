@@ -21,7 +21,7 @@
         </div>
       </div>
       <div gh-right>
-        <div class="header-menu-wrap alala-kebab-menu" *ngIf="!isPatientMode">
+        <div class="header-menu-wrap alala-kebab-menu" *ngIf="!isPatientMode && !isLoading && videos.length > 0">
           <button
             type="button"
             class="alala-kebab-menu__btn add-btn"
@@ -39,6 +39,30 @@
         </div>
       </div>
     </app-global-header>
+
+    <div class="video-view-toolbar" *ngIf="!isLoading && videos.length > 0 && !isPatientMode">
+      <div class="video-view-toolbar__spacer" aria-hidden="true"></div>
+      <div class="video-view-toggle" role="group" aria-label="Video layout">
+        <button
+          type="button"
+          class="video-view-toggle__btn"
+          [class.video-view-toggle__btn--active]="viewMode === 'list'"
+          (click)="setViewMode('list')"
+          aria-label="List view"
+          [attr.aria-pressed]="viewMode === 'list'">
+          <ion-icon name="list-outline" aria-hidden="true"></ion-icon>
+        </button>
+        <button
+          type="button"
+          class="video-view-toggle__btn"
+          [class.video-view-toggle__btn--active]="viewMode === 'grid'"
+          (click)="setViewMode('grid')"
+          aria-label="Grid view"
+          [attr.aria-pressed]="viewMode === 'grid'">
+          <ion-icon name="grid-outline" aria-hidden="true"></ion-icon>
+        </button>
+      </div>
+    </div>
 
     <div *ngIf="isLoading" class="loading-container">
       <ion-spinner name="crescent"></ion-spinner>
@@ -92,13 +116,15 @@
     
     <div
       class="video-list-container"
-      [class.video-list-container--patient-grid]="isPatientMode"
+      [class.video-list-container--thumb-grid]="isThumbGridView"
+      [class.video-list-container--selecting]="isSelectionMode && !isPatientMode"
       *ngIf="!isLoading && videos.length > 0">
       <div
         class="video-list__row"
         *ngFor="let video of visibleVideos; let i = index"
         [class.video-list__row--selected]="selectedVideos.has(video.id)"
-        [class.video-list__row--patient]="isPatientMode">
+        [class.video-list__row--patient]="isPatientMode"
+        [class.video-list__row--grid]="isThumbGridView && !isPatientMode">
         <div class="video-list__row-main" (click)="onVideoListRowActivate(video, $event)">
           <div class="video-list__thumb">
             <div class="video-thumbnail video-thumbnail--list">
@@ -109,16 +135,21 @@
                 loading="lazy"
                 decoding="async"
                 (error)="onThumbError($event, video)" />
-              <div class="play-overlay play-overlay--list" *ngIf="!isSelectionMode && !isPatientMode">
+              <div
+                class="play-overlay play-overlay--list"
+                *ngIf="!isSelectionMode && !isPatientMode && (viewMode === 'list' || viewMode === 'grid')">
                 <ion-icon name="play"></ion-icon>
               </div>
             </div>
           </div>
-          <div class="video-list__meta" *ngIf="!isPatientMode && videoHasTitle(video)">
+          <div class="video-list__meta" *ngIf="!isPatientMode && viewMode === 'list' && videoHasTitle(video)">
             <span class="video-list__name">{{ video.label }}</span>
           </div>
         </div>
-        <div class="video-list__actions alala-kebab-menu" *ngIf="!isPatientMode && !isSelectionMode" (click)="$event.stopPropagation()">
+        <div
+          class="video-list__actions alala-kebab-menu"
+          *ngIf="!isPatientMode && !isSelectionMode && viewMode === 'list'"
+          (click)="$event.stopPropagation()">
           <button
             type="button"
             class="alala-kebab-menu__btn video-list__kebab"
@@ -171,7 +202,7 @@
         </button>
       </div>
 
-      <div class="modal-buttons modal-buttons--footer-end">
+      <div class="modal-buttons modal-buttons--stack modal-buttons--footer-end">
         <button type="button" class="back-button back-button--inline" (click)="closeAddMenu()">Cancel</button>
       </div>
     </div>
@@ -235,9 +266,11 @@
           placeholder="Video title (optional)"
           autocomplete="off" />
       </div>
-      <div class="modal-buttons upload-title-actions">
-        <button type="button" class="back-button" (click)="cancelUploadTitle()">Cancel</button>
-        <button type="button" class="save-button" (click)="confirmUploadWithTitle()" [disabled]="uploadInProgress">Save</button>
+      <div class="modal-buttons upload-title-actions upload-title-actions--end">
+        <button type="button" class="save-button" (click)="confirmUploadWithTitle()" [disabled]="uploadInProgress">
+          Save
+        </button>
+        <button type="button" class="back-button" (click)="cancelUploadTitle()" [disabled]="uploadInProgress">Cancel</button>
       </div>
     </div>
   </div>
@@ -260,13 +293,9 @@
           (keyup.enter)="saveVideoEdit()" />
       </div>
       
-      <div class="edit-actions">
-        <button type="button" class="action-btn cancel-btn" (click)="closeEditModal()">
-          Cancel
-        </button>
-        <button type="button" class="action-btn save-btn" (click)="saveVideoEdit()">
-          Save
-        </button>
+      <div class="modal-buttons alala-modal-actions edit-card__actions">
+        <button type="button" class="back-button" (click)="closeEditModal()">CANCEL</button>
+        <button type="button" class="save-button" (click)="saveVideoEdit()" [disabled]="!canSaveVideoEdit">SAVE</button>
       </div>
     </div>
   </div>
@@ -285,7 +314,17 @@
     class="hidden-file"
     #uploadInput />
 
-  <div class="video-sticky-actions" slot="fixed" *ngIf="!isLoading && !isPatientMode && !isSelectionMode && !showReels">
+  <div class="video-save-overlay" *ngIf="uploadInProgress" role="status" aria-live="polite" aria-busy="true">
+    <div class="video-save-overlay__card">
+      <ion-spinner name="crescent"></ion-spinner>
+      <p>Saving video…</p>
+    </div>
+  </div>
+
+  <div
+    class="video-sticky-actions"
+    slot="fixed"
+    *ngIf="!isLoading && videos.length > 0 && !isPatientMode && !isSelectionMode && !showReels && !uploadInProgress">
     <ion-fab-button class="add-video-fab video-sticky-actions__btn" (click)="openAddMenu()" aria-label="Add Video">
       <ion-icon name="add"></ion-icon>
     </ion-fab-button>
@@ -295,26 +334,51 @@
 
 <!-- Reels / TikTok-style viewer (outside ion-content ? full screen on Android) -->
 <div class="reels-overlay" *ngIf="showReels" (click)="closeReels()">
-  <div class="reels-topbar" (click)="$event.stopPropagation()">
+  <div
+    class="reels-topbar"
+    [class.reels-topbar--renaming]="!isPatientMode && reelsIsRenaming"
+    (click)="$event.stopPropagation()">
     <button type="button" class="reels-back-btn" (click)="closeReels()" aria-label="Back">
       <ion-icon name="arrow-back-outline"></ion-icon>
     </button>
 
-    <div class="reels-topbar__spacer"></div>
-
-    <button
-      type="button"
-      class="reels-menu-btn"
-      *ngIf="!isPatientMode"
-      (click)="toggleReelsMenu($event)"
-      aria-label="Menu">
-      <ion-icon name="ellipsis-vertical"></ion-icon>
-    </button>
-
-    <div class="reels-menu" *ngIf="!isPatientMode && showReelsMenu" (click)="$event.stopPropagation()">
-      <button type="button" class="reels-menu__item" (click)="onReelsEdit()">Edit</button>
-      <button type="button" class="reels-menu__item danger" (click)="onReelsDelete()">Delete</button>
+    <div class="reels-topbar__center">
+      <h2 class="reels-topbar__title alala-readable-text" *ngIf="!reelsIsRenaming">
+        {{ activeReel?.label || 'Video Memory' }}
+      </h2>
+      <div class="reels-topbar__rename" *ngIf="!isPatientMode && reelsIsRenaming" (click)="$event.stopPropagation()">
+        <ion-input
+          class="reels-topbar__rename-input"
+          placeholder="Enter video name"
+          [(ngModel)]="reelsRenameValue">
+        </ion-input>
+      </div>
     </div>
+
+    <div class="reels-topbar__menu-anchor" *ngIf="!isPatientMode && !reelsIsRenaming">
+      <button
+        type="button"
+        class="reels-menu-btn"
+        (click)="toggleReelsMenu($event)"
+        aria-label="Menu">
+        <ion-icon name="ellipsis-vertical"></ion-icon>
+      </button>
+      <div class="reels-menu" *ngIf="showReelsMenu" (click)="$event.stopPropagation()">
+        <button type="button" class="reels-menu__item" (click)="onReelsEdit()">Edit</button>
+        <button type="button" class="reels-menu__item danger" (click)="onReelsDelete()">Delete</button>
+      </div>
+    </div>
+
+    <div class="reels-topbar__icon-actions" *ngIf="!isPatientMode && reelsIsRenaming">
+      <button type="button" class="reels-icon-btn reels-icon-btn--cancel" (click)="cancelReelsRename()" aria-label="Cancel">
+        <ion-icon name="close" aria-hidden="true"></ion-icon>
+      </button>
+      <button type="button" class="reels-icon-btn reels-icon-btn--save" (click)="saveReelsRename()" aria-label="Save">
+        <ion-icon name="checkmark" aria-hidden="true"></ion-icon>
+      </button>
+    </div>
+
+    <span class="reels-topbar__tail" *ngIf="isPatientMode" aria-hidden="true"></span>
   </div>
 
     <div
@@ -349,20 +413,6 @@
         (click)="toggleReelsPlayPause($event)">
       </video>
       <div class="reel__caption" *ngIf="reelsActiveIndex === i">
-        <div class="reel__title" *ngIf="!reelsIsRenaming">{{ v.label || 'Video Memory' }}</div>
-
-        <div class="reel__rename" *ngIf="!isPatientMode && reelsIsRenaming" (click)="$event.stopPropagation()">
-          <ion-input
-            class="reel__rename-input"
-            placeholder="Enter video name"
-            [(ngModel)]="reelsRenameValue"
-          ></ion-input>
-          <div class="reel__rename-actions">
-            <button type="button" class="reel__rename-btn cancel" (click)="cancelReelsRename()">Cancel</button>
-            <button type="button" class="reel__rename-btn save" (click)="saveReelsRename()">Save</button>
-          </div>
-        </div>
-
         <div class="reel__time-row" (click)="$event.stopPropagation()">
           <span>{{ formatReelsTime(reelsActiveCurrent || 0) }}</span>
           <span>{{ formatReelsTime(reelsActiveDuration || 0) }}</span>
@@ -370,8 +420,9 @@
         <ion-range
           class="reel__seek"
           [min]="0"
-          [max]="reelsActiveDuration || 0"
+          [max]="reelsActiveDuration && reelsActiveDuration > 0 ? reelsActiveDuration : 1"
           [value]="reelsActiveCurrent || 0"
+          step="0.1"
           (ionChange)="onReelsSeek($event)"
           (click)="$event.stopPropagation()"
         ></ion-range>

@@ -109,6 +109,11 @@
   overflow: hidden;
 }
 
+/* Max 6 photos — 3 per row, compact panel (no empty stretch below) */
+.panel--gallery .photo-grid--saved {
+  flex: 0 0 auto;
+}
+
 .panel--patient-launch {
   flex: 1 1 auto;
   min-height: 0;
@@ -204,8 +209,8 @@
 
 .mrp-gallery-kebab {
   flex-shrink: 0;
-  width: 40px;
-  height: 40px;
+  width: 34px;
+  height: 34px;
   border: none;
   border-radius: 50%;
   display: inline-flex;
@@ -217,7 +222,7 @@
   -webkit-tap-highlight-color: transparent;
 
   ion-icon {
-    font-size: 22px;
+    font-size: 18px;
   }
 
   &:active {
@@ -229,9 +234,9 @@
 .subhint {
   margin: 0 0 12px;
   color: #5c5c5c;
-  font-size: clamp(13px, 3.2vw, 15px);
+  font-size: clamp(11px, 2.7vw, 12.5px);
   font-weight: 600;
-  line-height: 1.55;
+  line-height: 1.35;
   text-align: center;
   max-width: 42ch;
   margin-inline: auto;
@@ -299,14 +304,9 @@
 }
 
 .photo-card--saved {
-  pointer-events: none;
-  cursor: default;
-  height: auto;
-}
-
-.photo-grid--selecting .photo-card--saved {
   pointer-events: auto;
   cursor: pointer;
+  height: auto;
 }
 
 .photo-card {
@@ -346,8 +346,8 @@
 }
 
 .photo-card--patient-readonly {
-  pointer-events: none;
-  cursor: default;
+  pointer-events: auto;
+  cursor: pointer;
   opacity: 0.96;
 }
 
@@ -636,6 +636,19 @@ ion-button.secondary {
   cursor: pointer;
 }
 
+/* Shorter label + smaller type so "Unselect" fits the selection pill */
+.mrp-content .alala-selection-header .select-all-btn,
+.mrp-content .selection-header .select-all-btn {
+  font-size: 9px;
+  --padding-start: 5px;
+  --padding-end: 5px;
+
+  ion-icon {
+    font-size: 11px;
+    margin-right: 2px;
+  }
+}
+
 .mrp-remove-modal__toolbar {
   display: flex;
   justify-content: flex-end;
@@ -653,4 +666,145 @@ ion-button.secondary {
 .mrp-remove-modal__body .photo-grid--modal {
   max-height: 42dvh;
   overflow-y: auto;
+}
+
+/* Full-screen saved photo viewer (matches Photo Memories / flashcards) */
+.viewer-reels-overlay--mrp {
+  .viewer-reels-topbar--mrp {
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+
+    &.viewer-reels-topbar--renaming {
+      grid-template-columns: 42px minmax(0, 1fr) auto;
+    }
+  }
+
+  .viewer-reels-topbar__center {
+    grid-column: 2;
+    min-width: 0;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .viewer-reels-topbar__title-input {
+    width: 100%;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: 12px;
+    border: 1.5px solid rgba(255, 255, 255, 0.45);
+    background: rgba(0, 0, 0, 0.45);
+    color: #fff;
+    font-family: 'Poppins', sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    text-align: center;
+    pointer-events: auto;
+    box-sizing: border-box;
+
+    &::placeholder {
+      color: rgba(255, 255, 255, 0.65);
+    }
+
+    &:disabled {
+      opacity: 0.7;
+    }
+  }
+
+  .viewer-reels-edit-btn {
+    grid-column: 3;
+    justify-self: end;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: rgba(0, 0, 0, 0.35);
+    color: #fff;
+    font-family: 'Poppins', sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    pointer-events: auto;
+    white-space: nowrap;
+
+    ion-spinner {
+      width: 16px;
+      height: 16px;
+    }
+
+    &:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+  }
+
+  .viewer-reels-topbar__icon-actions {
+    grid-column: 3;
+    justify-self: end;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .viewer-reels-icon-btn {
+    width: 42px;
+    height: 42px;
+    min-width: 42px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    pointer-events: auto;
+
+    ion-icon {
+      font-size: 22px;
+      color: #fff;
+    }
+
+    &:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+    &--cancel {
+      background: rgba(0, 0, 0, 0.35);
+    }
+
+    &--save {
+      background: rgba(var(--app-primary-rgb), 0.95);
+      border-color: rgba(255, 255, 255, 0.35);
+    }
+  }
+}
+
+.mrp-viewer-saving {
+  position: absolute;
+  inset: 0;
+  z-index: 10010;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
+
+  p {
+    margin: 0;
+    color: #fff;
+    font-weight: 700;
+    font-size: 15px;
+  }
 }

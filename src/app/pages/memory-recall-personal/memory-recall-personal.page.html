@@ -39,15 +39,12 @@
           Start game
         </ion-button>
         <p class="subhint subhint--center" *ngIf="!canStartGame">
-          Save at least {{ minForGame }} photos to unlock Start game.
+          Add {{ minForGame }} family photos to unlock Start game.
         </p>
       </section>
 
       <section class="panel panel--intro" *ngIf="!isPatientMode">
-        <p class="hint">
-          Save up to <strong>{{ maxUploads }}</strong> photos. You need at least <strong>{{ minForGame }}</strong> to start.
-          Each round studies <strong>3</strong> of your photos, then you find them among <strong>6</strong> cards.
-        </p>
+        <p class="hint">Save 6 family photos to unlock the game.</p>
       </section>
 
       <div class="alala-selection-header selection-header" *ngIf="isSelectionMode && !isPatientMode && pictures.length">
@@ -135,6 +132,93 @@
       </ng-template>
     </ng-container>
   </div>
-
-
 </ion-content>
+
+<div class="viewer-reels-overlay viewer-reels-overlay--photos viewer-reels-overlay--mrp" *ngIf="showPhotoViewer">
+  <div
+    class="viewer-reels-topbar viewer-reels-topbar--mrp"
+    [class.viewer-reels-topbar--renaming]="!isPatientMode && viewerIsEditingName"
+    (click)="$event.stopPropagation()">
+    <button type="button" class="viewer-reels-back-btn" (click)="closePhotoViewer()" aria-label="Back">
+      <ion-icon name="arrow-back-outline"></ion-icon>
+    </button>
+
+    <div class="viewer-reels-topbar__center">
+      <h2
+        class="viewer-reels-topbar__title alala-readable-text"
+        *ngIf="!viewerIsEditingName">
+        {{ viewerPhoto?.label || 'Photo' }}
+      </h2>
+      <input
+        type="text"
+        class="viewer-reels-topbar__title-input"
+        *ngIf="viewerIsEditingName"
+        [(ngModel)]="viewerEditLabel"
+        placeholder="Enter name"
+        maxlength="80"
+        [disabled]="viewerSaving"
+        aria-label="Photo name" />
+    </div>
+
+    <button
+      type="button"
+      class="viewer-reels-edit-btn"
+      *ngIf="!isPatientMode && !viewerIsEditingName"
+      (click)="startViewerEditName()"
+      aria-label="Edit name">
+      Edit name
+    </button>
+
+    <div class="viewer-reels-topbar__icon-actions" *ngIf="!isPatientMode && viewerIsEditingName">
+      <button
+        type="button"
+        class="viewer-reels-icon-btn viewer-reels-icon-btn--cancel"
+        (click)="cancelViewerEditName()"
+        [disabled]="viewerSaving"
+        aria-label="Cancel">
+        <ion-icon name="close" aria-hidden="true"></ion-icon>
+      </button>
+      <button
+        type="button"
+        class="viewer-reels-icon-btn viewer-reels-icon-btn--save"
+        (click)="saveViewerName()"
+        [disabled]="viewerSaving || !canSaveViewerName"
+        aria-label="Save">
+        <ion-icon name="checkmark" aria-hidden="true"></ion-icon>
+      </button>
+    </div>
+
+    <span class="viewer-reels-topbar__tail" *ngIf="isPatientMode" aria-hidden="true"></span>
+  </div>
+
+  <div class="viewer-reels-stage" (click)="$event.stopPropagation()">
+    <div class="viewer-reels-photo-frame">
+      <button
+        type="button"
+        class="viewer-reels-side-nav viewer-reels-side-nav--prev"
+        (click)="viewerPrevPhoto()"
+        [disabled]="!canViewerGoPrev"
+        aria-label="Previous photo">
+        <ion-icon name="chevron-back-outline" aria-hidden="true"></ion-icon>
+      </button>
+      <img
+        class="viewer-reels-photo-img"
+        *ngIf="viewerPhoto"
+        [src]="viewerPhoto.src"
+        [alt]="viewerPhoto.label || 'Saved photo'" />
+      <button
+        type="button"
+        class="viewer-reels-side-nav viewer-reels-side-nav--next"
+        (click)="viewerNextPhoto()"
+        [disabled]="!canViewerGoNext"
+        aria-label="Next photo">
+        <ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon>
+      </button>
+    </div>
+  </div>
+
+  <div class="mrp-viewer-saving" *ngIf="viewerSaving" role="status" aria-live="polite">
+    <ion-spinner name="crescent" color="light"></ion-spinner>
+    <p>Saving…</p>
+  </div>
+</div>

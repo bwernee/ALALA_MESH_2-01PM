@@ -27,6 +27,7 @@ import { withDeletingSpinner } from '../../utils/delete-loading.util';
 import {
   ACCOUNT_SESSION_CHANGED_EVENT,
   ACCOUNT_SESSION_CLEARED_EVENT,
+  NOTIFICATION_HISTORY_REFRESH_EVENT,
   NOTIFICATION_UI_RESET_EVENT,
   isAppSessionLoggedIn,
 } from '../../utils/account-session.util';
@@ -109,6 +110,7 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
   /** Trusted family: join-code field + live list of own requests. */
   familyJoinCodeInput = '';
   isSubmittingJoinCode = false;
+  showRequestAccessModal = false;
   myFamilyAccessRequests: PatientFamilyAccessRequest[] = [];
 
   notificationCenterOpen = false;
@@ -133,10 +135,13 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
 
   patientSearch = '';
   genderFilter: 'all' | 'Male' | 'Female' = 'all';
+  /** All | patients you created | patients you access via invite or join code. */
+  patientScopeFilter: 'all' | 'mine' | 'other' = 'all';
   showGenderFilters = false;
   private accountProfileListener?: () => void;
   private accountSessionListener?: () => void;
   private notificationUiResetListener?: () => void;
+  private patientAccessGrantsListener?: () => void;
   /** Tracks which Firebase account the patient list subscription belongs to. */
   private patientsListAccountUid = '';
   /** Avoid stacking load-patients error modals (e.g. over Login after logout). */
@@ -148,7 +153,7 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
   /** Patient avatar cache key `caregiverId::patientId` when docs omit `patientPhotoUrl`. */
   private notificationPatientPhotoCache: Record<string, string> = {};
   /** Inline busy for accept/decline on a notification row (`ti:` / `pfa:` key). */
-  notificationActionBusy: { baseKey: string; op: 'accept' | 'decline' | 'approve' | 'reject' } | null = null;
+  notificationActionBusy: { baseKey: string; op: 'decline' | 'approve' | 'reject' } | null = null;
 
   constructor(
     private router: Router,
@@ -180,11 +185,21 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
       this.onNotificationUiReset();
     };
     window.addEventListener(NOTIFICATION_UI_RESET_EVENT, this.notificationUiResetListener);
+    window.addEventListener(NOTIFICATION_HISTORY_REFRESH_EVENT, this.notificationHistoryRefreshListener);
+    this.patientAccessGrantsListener = () => {
+      void this.loadPatients();
+    };
+    window.addEventListener('patient-access-grants-changed', this.patientAccessGrantsListener);
     await this.onAccountSessionEvent();
   }
 
+  private notificationHistoryRefreshListener = (): void => {
+    void this.refreshNotificationCenterHistory();
+  };
+
   /** Refresh header name/photo after editing account profile (Firestore + cache). */
   async ionViewWillEnter(): Promise<void> {
+    this.showGenderFilters = false;
     reclaimLocalStorageQuota();
     await releaseStuckModalLayers(this.modalCtrl);
     if (!this.isActiveSignedInSession()) {
@@ -362,6 +377,7 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
       this.pendingFamilyAccessUnsub = this.firebaseService.subscribePendingPatientFamilyAccessRequests((rows) => {
         this.pendingFamilyAccessRequests = rows;
         void this.hydrateNotificationUserPhotos();
+        this.onLiveNotificationDataChanged();
       });
     }
 
@@ -371,7 +387,7 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
           this.pendingTrustedInvitesSentByCaregiver = rows;
           void this.hydrateInviteeNamesForSentTrustedInvites(rows);
           void this.hydrateNotificationUserPhotos();
-          this.cdr.markForCheck();
+          this.onLiveNotificationDataChanged();
         }
       );
     }
@@ -380,7 +396,7 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
       this.trustedInvitesUnsub = this.firebaseService.subscribePendingTrustedPatientInvites((rows) => {
         this.pendingTrustedInvites = rows;
         void this.hydrateNotificationUserPhotos();
-        this.cdr.markForCheck();
+        this.onLiveNotificationDataChanged();
       });
     }
 
@@ -390,6 +406,7 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
           this.myFamilyAccessRequests = rows;
           void this.hydrateCaregiverNamesForFamilyAccessRows(rows);
           void this.hydrateNotificationUserPhotos();
+          this.onLiveNotificationDataChanged();
         },
         (kind) => {
           void this.appToast.show(
@@ -399,8 +416,30 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
             { color: kind === 'approved' ? 'success' : 'medium' }
           );
           void this.loadPatients();
+          void this.refreshNotificationsAfterChange();
         }
       );
+    }
+  }
+
+  /** Live Firestore listeners: refresh badge, pending list, and history when the sheet is open. */
+  private onLiveNotificationDataChanged(): void {
+    if (this.notificationCenterOpen) {
+      void this.refreshNotificationCenterHistory();
+    }
+    this.cdr.markForCheck();
+  }
+
+  private async refreshNotificationsAfterChange(): Promise<void> {
+    if (!this.isPatientAccount) {
+      await this.refreshPendingInvites();
+    }
+    await this.refreshNotificationCenterHistory();
+    this.cdr.markForCheck();
+    try {
+      window.dispatchEvent(new CustomEvent(NOTIFICATION_HISTORY_REFRESH_EVENT));
+    } catch {
+      /* ignore */
     }
   }
 
@@ -545,13 +584,11 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
 
     this.selectedNotificationKeys.clear();
     this.notificationSelectMode = false;
-    await this.refreshPendingInvites();
-    await this.refreshNotificationCenterHistory();
+    await this.refreshNotificationsAfterChange();
     void this.appToast.show(
       failCount ? `Cleared ${okCount}. ${failCount} could not be removed.` : `Cleared ${okCount} notification(s).`,
       { color: failCount ? 'warning' : 'success' }
     );
-    this.cdr.markForCheck();
   }
 
   @HostListener('document:click', ['$event'])
@@ -737,7 +774,7 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
     try {
       await this.firebaseService.deletePatientFamilyAccessRequestIfPermitted(req.id);
       this.myFamilyAccessRequests = this.myFamilyAccessRequests.filter(r => r.id !== req.id);
-      this.cdr.markForCheck();
+      await this.refreshNotificationsAfterChange();
     } catch (e) {
       console.error('cancelMyJoinCodeRequest', e);
       await this.confirmService.notify(
@@ -782,13 +819,11 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
     }, 'Removing…');
     this.selectedNotificationKeys.clear();
     this.notificationSelectMode = false;
-    await this.refreshPendingInvites();
-    await this.refreshNotificationCenterHistory();
+    await this.refreshNotificationsAfterChange();
     void this.appToast.show(
       failCount ? `Removed ${okCount}. ${failCount} could not be removed.` : `Removed ${okCount} item(s).`,
       { color: failCount ? 'warning' : 'success' }
     );
-    this.cdr.markForCheck();
   }
 
   async setNotificationCenterTab(tab: 'pending' | 'history'): Promise<void> {
@@ -845,47 +880,86 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
   }
 
 
-  /** History tab: at most `notificationHistoryVisibleCount` cards across all sections. */
-  get historySectionsForView(): Array<{
-    heading: string;
+  /** History tab: all types merged, newest first, capped by `notificationHistoryVisibleCount`. */
+  get historyCardsForView(): Array<{
     kind: 'trusted-invite' | 'trusted-invite-sent' | 'family-access';
-    items: TrustedPatientInvite[] | PatientFamilyAccessRequest[];
+    typeLabel: string;
+    item: TrustedPatientInvite | PatientFamilyAccessRequest;
   }> {
     if (this.isLoadingNotificationHistory) return [];
-    let budget = this.notificationHistoryVisibleCount;
-    const out: Array<{
-      heading: string;
+
+    const cards: Array<{
       kind: 'trusted-invite' | 'trusted-invite-sent' | 'family-access';
-      items: TrustedPatientInvite[] | PatientFamilyAccessRequest[];
+      typeLabel: string;
+      item: TrustedPatientInvite | PatientFamilyAccessRequest;
+      sortAt: number;
     }> = [];
+
     const push = (
-      heading: string,
       kind: 'trusted-invite' | 'trusted-invite-sent' | 'family-access',
-      items: TrustedPatientInvite[] | PatientFamilyAccessRequest[]
+      typeLabel: string,
+      item: TrustedPatientInvite | PatientFamilyAccessRequest
     ) => {
-      if (budget <= 0 || !items.length) return;
-      const take = items.slice(0, budget);
-      budget -= take.length;
-      if (take.length) out.push({ heading, kind, items: take });
+      cards.push({ kind, typeLabel, item, sortAt: this.notifSortKey(item) });
     };
+
     if (!this.isPatientAccount) {
-      push(
-        this.isTrustedFamilyMember ? 'Caregiver invitations' : 'Invitations to you (from caregivers)',
-        'trusted-invite',
-        this.trustedInviteHistoryRows
-      );
+      for (const inv of this.trustedInviteHistoryRows) {
+        push('trusted-invite', 'Invitation from caregiver', inv);
+      }
       if (this.isPrimaryCaregiver && !this.isTrustedFamilyMember) {
-        push('Invitations you sent · resolved', 'trusted-invite-sent', this.trustedInviteSentHistoryRows);
+        for (const inv of this.trustedInviteSentHistoryRows) {
+          push('trusted-invite-sent', 'Invitation sent', inv);
+        }
       }
       if (this.isTrustedFamilyMember) {
-        push('Patient code: your requests (past)', 'family-access', this.notificationHistoryFiltered);
+        for (const h of this.notificationHistoryFiltered) {
+          push('family-access', 'Your access request', h);
+        }
       }
       if (this.isPrimaryCaregiver && !this.isTrustedFamilyMember) {
-        push('Patient code: your requests (past)', 'family-access', this.myJoinCodeHistoryFiltered);
-        push('Patient code: requests to you', 'family-access', this.notificationHistoryFiltered);
+        for (const h of this.myJoinCodeHistoryFiltered) {
+          push('family-access', 'Your access request', h);
+        }
+        for (const h of this.notificationHistoryFiltered) {
+          push('family-access', 'Request for your patient', h);
+        }
       }
     }
-    return out;
+
+    return cards
+      .sort((a, b) => b.sortAt - a.sortAt)
+      .slice(0, this.notificationHistoryVisibleCount)
+      .map(({ kind, typeLabel, item }) => ({ kind, typeLabel, item }));
+  }
+
+  get pendingTrustedInvitesNewest(): TrustedPatientInvite[] {
+    return this.sortNotifByNewest(this.pendingTrustedInvites);
+  }
+
+  get pendingFamilyAccessRequestsNewest(): PatientFamilyAccessRequest[] {
+    return this.sortNotifByNewest(this.pendingFamilyAccessRequests);
+  }
+
+  get pendingTrustedInvitesSentNewest(): TrustedPatientInvite[] {
+    return this.sortNotifByNewest(this.pendingTrustedInvitesSentByCaregiver);
+  }
+
+  get myPendingJoinCodeRequestsNewest(): PatientFamilyAccessRequest[] {
+    return this.sortNotifByNewest(this.myPendingJoinCodeRequestsAsRequester);
+  }
+
+  private notifSortKey(row: { createdAt?: string | number; updatedAt?: string | number }): number {
+    const raw = row.updatedAt ?? row.createdAt;
+    if (raw == null || raw === '') return 0;
+    const t = typeof raw === 'number' ? raw : Date.parse(String(raw));
+    return Number.isNaN(t) ? 0 : t;
+  }
+
+  private sortNotifByNewest<T extends { createdAt?: string | number; updatedAt?: string | number }>(
+    rows: T[]
+  ): T[] {
+    return [...(rows || [])].sort((a, b) => this.notifSortKey(b) - this.notifSortKey(a));
   }
 
   async onNotificationCenterSegmentChange(ev: Event): Promise<void> {
@@ -1054,7 +1128,7 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
     return this.notificationActionBusy?.baseKey === baseKey;
   }
 
-  notificationActionSpinner(baseKey: string, op: 'accept' | 'decline' | 'approve' | 'reject'): boolean {
+  notificationActionSpinner(baseKey: string, op: 'decline' | 'approve' | 'reject'): boolean {
     return this.notificationActionBusy?.baseKey === baseKey && this.notificationActionBusy.op === op;
   }
 
@@ -1211,6 +1285,8 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
       }
       await this.firebaseService.submitPatientAccessRequestByJoinCode(raw);
       await this.appToast.show('Request sent successfully');
+      await this.refreshNotificationsAfterChange();
+      this.closeRequestAccessModal();
     } catch (e: any) {
       await this.confirmService.notify(e?.message || 'Could not send request.', 'Error');
     } finally {
@@ -1219,73 +1295,81 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
     }
   }
 
+  openRequestAccessModal(): void {
+    if (this.isPatientAccount) return;
+    this.familyJoinCodeInput = '';
+    this.showRequestAccessModal = true;
+  }
+
+  closeRequestAccessModal(): void {
+    if (this.isSubmittingJoinCode) return;
+    this.showRequestAccessModal = false;
+    this.familyJoinCodeInput = '';
+  }
+
   async approveFamilyAccessRequest(req: PatientFamilyAccessRequest): Promise<void> {
-    const ok = await this.confirmService.confirm({
-      title: 'Approve request?',
+    if (this.notificationActionBusy) return;
+    const baseKey = this.notificationKeyFamilyAccess(req);
+    const ok = await this.confirmService.confirmAndRun({
       message: `${req.requesterName || 'This person'} will get shared access to ${req.patientName || 'this patient'}.`,
       confirmText: 'Approve',
       cancelText: 'Cancel',
+      confirmBusyText: 'Approving…',
+      run: async () => {
+        this.notificationActionBusy = { baseKey, op: 'approve' };
+        await this.firebaseService.approvePatientFamilyAccessRequest(req.id);
+      },
     });
-    if (!ok) return;
-    const baseKey = this.notificationKeyFamilyAccess(req);
-    if (this.notificationActionBusy) return;
-    this.notificationActionBusy = { baseKey, op: 'approve' };
+    this.notificationActionBusy = null;
     this.cdr.markForCheck();
+    if (!ok) return;
+    await this.confirmService.success('Request approved.');
+    await this.refreshNotificationsAfterChange();
+    await this.loadPatients();
     try {
-      await this.firebaseService.approvePatientFamilyAccessRequest(req.id);
-      await this.confirmService.notify('Request approved.', 'Approved');
-      await this.refreshNotificationCenterHistory();
-    } catch (e: any) {
-      await this.confirmService.notify(e?.message || 'Something went wrong.', 'Couldn’t approve');
-    } finally {
-      this.notificationActionBusy = null;
-      this.cdr.markForCheck();
+      window.dispatchEvent(new CustomEvent('patient-access-grants-changed'));
+    } catch {
+      /* ignore */
     }
   }
 
   async rejectFamilyAccessRequest(req: PatientFamilyAccessRequest): Promise<void> {
-    const ok = await this.confirmService.confirm({
-      title: 'Decline request?',
+    if (this.notificationActionBusy) return;
+    const baseKey = this.notificationKeyFamilyAccess(req);
+    const ok = await this.confirmService.confirmAndRun({
       message: 'This person will not get access to your patient’s data.',
       confirmText: 'Decline',
       cancelText: 'Cancel',
-      tone: 'danger'
+      tone: 'danger',
+      confirmBusyText: 'Declining…',
+      run: async () => {
+        this.notificationActionBusy = { baseKey, op: 'reject' };
+        await this.firebaseService.rejectPatientFamilyAccessRequest(req.id);
+      },
     });
-    if (!ok) return;
-    const baseKey = this.notificationKeyFamilyAccess(req);
-    if (this.notificationActionBusy) return;
-    this.notificationActionBusy = { baseKey, op: 'reject' };
+    this.notificationActionBusy = null;
     this.cdr.markForCheck();
-    try {
-      await this.firebaseService.rejectPatientFamilyAccessRequest(req.id);
-      await this.appToast.show('Request declined.', { color: 'medium', duration: 2800 });
-      await this.refreshNotificationCenterHistory();
-    } catch (e: any) {
-      await this.confirmService.notify(e?.message || 'Something went wrong.', 'Couldn’t update');
-    } finally {
-      this.notificationActionBusy = null;
-      this.cdr.markForCheck();
-    }
+    if (!ok) return;
+    await this.appToast.show('Request declined.', { color: 'medium', duration: 2800 });
+    await this.refreshNotificationsAfterChange();
   }
 
   async cancelSentTrustedPatientInvite(inv: TrustedPatientInvite): Promise<void> {
     if (!this.isPrimaryCaregiver || this.isTrustedFamilyMember || !inv?.id) return;
-    const ok = await this.confirmService.confirm({
-      title: 'Cancel invitation?',
+    const ok = await this.confirmService.confirmAndRun({
       message:
         'They will no longer see this invite in notifications. You can send a new invitation afterward.',
       confirmText: 'Cancel invite',
       cancelText: 'Back',
-      tone: 'danger'
+      tone: 'danger',
+      confirmBusyText: 'Cancelling…',
+      run: async () => {
+        await this.firebaseService.cancelPendingTrustedPatientInviteAsCaregiver(inv.id);
+      },
     });
     if (!ok) return;
-    try {
-      await this.firebaseService.cancelPendingTrustedPatientInviteAsCaregiver(inv.id);
-      await this.appToast.show('Invitation canceled.', { color: 'medium', duration: 2600 });
-      await this.refreshNotificationCenterHistory();
-    } catch (e: any) {
-      await this.confirmService.notify(e?.message || 'Could not cancel invitation.', 'Error');
-    }
+    await this.appToast.show('Invitation cancelled.', { color: 'medium', duration: 2600 });
+    await this.refreshNotificationsAfterChange();
   }
 
   async refreshPendingInvites(): Promise<void> {
@@ -1312,6 +1396,7 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
         'Device storage is full. Clear site data for this app in your browser settings, then try again.'
       );
     }
+    this.recordPatientLastAccess(id);
     safeSetLocalStorageItem(PATIENT_OWNER_CAREGIVER_LS_KEY, owner);
 
     const photo = (patient.photo || '').trim();
@@ -1338,55 +1423,52 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
   }
 
   async acceptPendingInvite(inv: TrustedPatientInvite): Promise<void> {
-    const ok = await this.confirmService.confirm({
-      title: 'Accept invitation?',
-      message: `You will get access to ${inv.patientName || 'this patient'} as a trusted family member.`,
-      confirmText: 'Accept',
-      cancelText: 'Cancel',
-    });
-    if (!ok) return;
-    const baseKey = this.notificationKeyTrustedInvite(inv);
     if (this.notificationActionBusy) return;
-    this.notificationActionBusy = { baseKey, op: 'accept' };
+    const baseKey = this.notificationKeyTrustedInvite(inv);
+    const ok = await this.confirmService.confirmAndRun({
+      message: `You will get access to ${inv.patientName || 'this patient'} as a trusted family member.`,
+      confirmText: 'Approve',
+      cancelText: 'Cancel',
+      confirmBusyText: 'Approving…',
+      run: async () => {
+        this.notificationActionBusy = { baseKey, op: 'approve' };
+        await this.firebaseService.acceptTrustedPatientInvite(inv.id);
+      },
+    });
+    this.notificationActionBusy = null;
     this.cdr.markForCheck();
-    try {
-      await this.firebaseService.acceptTrustedPatientInvite(inv.id);
-      await this.confirmService.notify('Invitation accepted.', 'Accepted');
-      await this.refreshPendingInvites();
-      await this.refreshNotificationCenterHistory();
-      await this.loadPatients();
-    } catch (e: any) {
-      await this.confirmService.notify(e?.message || 'Something went wrong.', 'Couldn’t accept');
-    } finally {
-      this.notificationActionBusy = null;
-      this.cdr.markForCheck();
-    }
+    if (!ok) return;
+    await this.confirmService.success('Invitation approved.');
+    await this.refreshNotificationsAfterChange();
+    await this.loadPatients();
   }
 
   async declinePendingInvite(inv: TrustedPatientInvite): Promise<void> {
-    const ok = await this.confirmService.confirm({
-      title: 'Decline access?',
+    if (this.notificationActionBusy) return;
+    const baseKey = this.notificationKeyTrustedInvite(inv);
+    const ok = await this.confirmService.confirmAndRun({
       message: `Decline access to ${inv.patientName || 'this patient'}?`,
       confirmText: 'Decline',
       cancelText: 'Cancel',
-      tone: 'danger'
+      tone: 'danger',
+      confirmBusyText: 'Declining…',
+      run: async () => {
+        this.notificationActionBusy = { baseKey, op: 'decline' };
+        await this.firebaseService.declineTrustedPatientInvite(inv.id);
+      },
     });
-    if (!ok) return;
-    const baseKey = this.notificationKeyTrustedInvite(inv);
-    if (this.notificationActionBusy) return;
-    this.notificationActionBusy = { baseKey, op: 'decline' };
+    this.notificationActionBusy = null;
     this.cdr.markForCheck();
-    try {
-      await this.firebaseService.declineTrustedPatientInvite(inv.id);
-      await this.appToast.show('Invitation declined.', { color: 'medium', duration: 2800 });
-      await this.refreshPendingInvites();
-      await this.refreshNotificationCenterHistory();
-    } catch (e: any) {
-      await this.confirmService.notify(e?.message || 'Something went wrong.', 'Couldn’t update');
-    } finally {
-      this.notificationActionBusy = null;
-      this.cdr.markForCheck();
-    }
+    if (!ok) return;
+    await this.appToast.show('Invitation declined.', { color: 'medium', duration: 2800 });
+    await this.refreshNotificationsAfterChange();
+  }
+
+  trustedInviteHistoryStatusLabel(inv: TrustedPatientInvite): string {
+    if (inv.status === 'accepted') return 'Approved';
+    if (inv.status === 'declined') return 'Declined';
+    if (inv.status === 'cancelled') return 'Cancelled';
+    return inv.status;
   }
 
   async presentInviteTrustedMember(patient: Patient): Promise<void> {
@@ -1409,6 +1491,7 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
       });
       if (ok) {
         await this.confirmService.success('Invitation sent successfully.');
+        await this.refreshNotificationsAfterChange();
       }
     } finally {
       this.isSendingTrustedInvite = false;
@@ -1435,6 +1518,19 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
         window.removeEventListener(NOTIFICATION_UI_RESET_EVENT, this.notificationUiResetListener);
       } catch {}
       this.notificationUiResetListener = undefined;
+    }
+    try {
+      window.removeEventListener(NOTIFICATION_HISTORY_REFRESH_EVENT, this.notificationHistoryRefreshListener);
+    } catch {
+      /* ignore */
+    }
+    if (this.patientAccessGrantsListener) {
+      try {
+        window.removeEventListener('patient-access-grants-changed', this.patientAccessGrantsListener);
+      } catch {
+        /* ignore */
+      }
+      this.patientAccessGrantsListener = undefined;
     }
     this.teardownPatientsDashboardListeners();
   }
@@ -1481,7 +1577,7 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
   }
 
   private setPatients(patients: Patient[]) {
-    this.patients = this.firebaseService.sortPatientsByNewest(patients || []);
+    this.patients = this.sortPatientsByRecentAccess(patients || []);
     this.displayPatients = this.patients.filter(
       (p) => !!(p.name || '').toString().trim() || !!(p.nickname || '').toString().trim()
     );
@@ -1499,7 +1595,12 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
     if (this.genderFilter !== 'all') {
       list = list.filter((p) => (p.gender || '').toLowerCase() === this.genderFilter.toLowerCase());
     }
-    return this.firebaseService.sortPatientsByNewest(list);
+    if (this.patientScopeFilter === 'mine') {
+      list = list.filter((p) => this.viewerOwnsPatientRow(p));
+    } else if (this.patientScopeFilter === 'other') {
+      list = list.filter((p) => this.viewerIsGranteeOnPatient(p));
+    }
+    return this.sortPatientsByRecentAccess(list);
   }
 
   get previewPatient(): Patient | null {
@@ -1510,15 +1611,63 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
     return p.id;
   }
 
+  private static readonly PATIENT_LAST_ACCESS_LS_KEY = 'alala_patient_last_access_v1';
+
+  private readPatientLastAccessMap(): Record<string, number> {
+    try {
+      const raw = localStorage.getItem(PatientsDashboardPage.PATIENT_LAST_ACCESS_LS_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw) as Record<string, number>;
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  private recordPatientLastAccess(patientId: string): void {
+    const id = (patientId || '').trim();
+    if (!id) return;
+    const map = this.readPatientLastAccessMap();
+    map[id] = Date.now();
+    safeSetLocalStorageItem(
+      PatientsDashboardPage.PATIENT_LAST_ACCESS_LS_KEY,
+      JSON.stringify(map)
+    );
+  }
+
+  private sortPatientsByRecentAccess<T extends { id?: string; createdAt?: string | number }>(
+    patients: T[]
+  ): T[] {
+    const access = this.readPatientLastAccessMap();
+    return [...patients].sort((a, b) => {
+      const aAccess = access[(a.id || '').trim()] || 0;
+      const bAccess = access[(b.id || '').trim()] || 0;
+      if (bAccess !== aAccess) return bAccess - aAccess;
+      const tie = this.firebaseService.sortPatientsByNewest([a, b]);
+      return tie[0] === a ? -1 : 1;
+    });
+  }
+
   toggleGenderFilters(): void {
     this.showGenderFilters = !this.showGenderFilters;
   }
 
   setGenderFilter(v: 'Male' | 'Female'): void {
-    if (this.genderFilter === v) {
-      this.genderFilter = 'all';
-    } else {
+    this.selectPatientFilter(v);
+  }
+
+  setPatientScopeFilter(v: 'all' | 'mine' | 'other'): void {
+    this.selectPatientFilter(v);
+  }
+
+  /** One active filter at a time (scope or gender). */
+  selectPatientFilter(v: 'all' | 'mine' | 'other' | 'Male' | 'Female'): void {
+    if (v === 'Male' || v === 'Female') {
+      this.patientScopeFilter = 'all';
       this.genderFilter = v;
+    } else {
+      this.genderFilter = 'all';
+      this.patientScopeFilter = v;
     }
   }
 

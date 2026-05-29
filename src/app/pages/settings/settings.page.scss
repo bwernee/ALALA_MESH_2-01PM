@@ -2385,6 +2385,394 @@ ion-button {
 .contacts-card.cute-card {
   border: none;
   box-shadow: 0 4px 14px rgba(var(--app-primary-rgb), 0.08);
+  padding: 0;
+}
+
+.trusted-family-open-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  margin: 0;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+
+  &__icon {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #ffffff;
+    border: 1.5px solid rgba(var(--app-primary-rgb), 0.22);
+
+    ion-icon {
+      font-size: 20px;
+      color: var(--app-primary);
+    }
+  }
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &__title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--app-text);
+  }
+
+  &__subtitle {
+    font-size: 13px;
+    font-weight: 500;
+    color: #64748b;
+  }
+
+  &__chevron {
+    font-size: 20px;
+    color: var(--app-primary);
+    flex-shrink: 0;
+  }
+}
+
+.contacts-section--hint {
+  padding: 12px 16px 14px;
+}
+
+/* Trusted family invite — mirrors Memory Cards “New Category” modal */
+.settings-tf-modal {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--app-modal-backdrop-fill, rgba(0, 0, 0, 0.3));
+  padding: max(16px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
+  box-sizing: border-box;
+
+  .modal-content {
+    position: relative;
+    width: 100%;
+    max-width: min(var(--app-modal-sheet-max-width, 400px), 100%);
+    padding: 28px 22px 22px;
+    border-radius: var(--app-modal-radius, 24px);
+    background: #ffffff;
+    border: var(--app-modal-outline, 1.5px solid rgba(var(--app-primary-rgb), 0.38));
+    box-sizing: border-box;
+    font-family: 'Poppins', sans-serif;
+  }
+
+  .modal-close {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    width: 32px;
+    height: 32px;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    color: var(--app-primary);
+    z-index: 2;
+    cursor: pointer;
+
+    ion-icon {
+      font-size: 24px;
+    }
+  }
+
+  .modal-header {
+    text-align: center;
+    margin-bottom: 20px;
+
+    h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--app-primary);
+      line-height: 1.25;
+    }
+
+    p {
+      margin: 8px 0 0;
+      font-size: 14px;
+      font-weight: 500;
+      color: #64748b;
+      line-height: 1.55;
+    }
+  }
+
+  .modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--app-primary);
+    }
+  }
+
+  .input-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: #ffffff;
+    border: 1.5px solid rgba(var(--app-primary-rgb), 0.2);
+    border-radius: 16px;
+    padding: 14px 16px;
+    box-sizing: border-box;
+
+    ion-icon {
+      font-size: 20px;
+      color: var(--app-primary);
+      flex-shrink: 0;
+    }
+
+    input {
+      flex: 1;
+      border: none;
+      outline: none;
+      font-size: 15px;
+      font-family: inherit;
+      color: var(--app-text);
+      background: transparent;
+    }
+  }
+
+  .back-button {
+    width: 100%;
+    padding: 14px 24px;
+    border: 1.5px solid rgba(var(--app-primary-rgb), 0.38);
+    border-radius: var(--app-button-pill-radius, 999px);
+    background: #ffffff;
+    color: var(--app-primary);
+    font-size: var(--app-button-font-size, 15px);
+    font-weight: var(--app-button-font-weight, 700);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    font-family: inherit;
+    cursor: pointer;
+    min-height: var(--app-button-min-height, 44px);
+  }
+
+  .save-button {
+    width: 100%;
+    padding: 14px 24px;
+    border: none;
+    border-radius: var(--app-button-pill-radius, 999px);
+    background: var(--app-gradient-button);
+    color: #fff;
+    font-size: var(--app-button-font-size, 15px);
+    font-weight: var(--app-button-font-weight, 700);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    font-family: inherit;
+    cursor: pointer;
+    min-height: var(--app-button-min-height, 44px);
+  }
+}
+
+.settings-tf-modal__loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 0 16px;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 600;
+
+  ion-spinner {
+    --color: var(--app-primary);
+    width: 22px;
+    height: 22px;
+  }
+}
+
+.settings-tf-modal__empty,
+.settings-tf-modal__hint {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: #64748b;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.settings-tf-modal__patient .settings-tf-modal__link {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.settings-tf-modal__link {
+  display: inline;
+  margin: 0 0 0 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  color: var(--app-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.settings-tf-modal__patient {
+  flex-wrap: nowrap;
+}
+
+.settings-tf-modal__avatar {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(var(--app-primary-rgb), 0.08);
+  border: 1.5px solid rgba(var(--app-primary-rgb), 0.2);
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  ion-icon {
+    font-size: 18px;
+    color: var(--app-primary);
+  }
+}
+
+.settings-tf-modal__patient-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--app-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-tf-modal__access {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  overflow: hidden;
+  width: 100%;
+}
+
+.settings-tf-modal__access-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--app-primary);
+}
+
+.settings-tf-modal__access-link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--app-primary);
+  text-decoration: underline;
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: pointer;
+}
+
+.settings-tf-modal {
+  .trusted-family-access-stack {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 0;
+    margin: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    overflow: visible;
+    max-width: 100%;
+  }
+
+  .trusted-family-access-stack__circle {
+    position: relative;
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    margin-left: -8px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(var(--app-primary-rgb), 0.32);
+    box-sizing: border-box;
+    overflow: hidden;
+    background: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: none;
+
+    &:first-child {
+      margin-left: 0;
+    }
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    ion-icon {
+      font-size: 14px;
+      color: var(--app-primary);
+      opacity: 0.85;
+    }
+  }
+
+  .trusted-family-access-stack__more {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--app-primary);
+    line-height: 1;
+  }
+
+  .modal-content {
+    overflow-x: hidden;
+  }
 }
 
 .contacts-card .card-header {

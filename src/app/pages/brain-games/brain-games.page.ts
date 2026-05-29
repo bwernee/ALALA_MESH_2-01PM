@@ -15,6 +15,8 @@ export class BrainGamesPage implements OnInit, OnDestroy, ViewWillEnter {
   streakDays = 0;
   private patientModeChangedListener?: (e: Event) => void;
 
+  private openingCategoryMatch = false;
+
   constructor(
     private router: Router,
     private firebaseService: FirebaseService,
@@ -42,6 +44,15 @@ export class BrainGamesPage implements OnInit, OnDestroy, ViewWillEnter {
 
   goBack() {
     void this.router.navigate(['/home']);
+  }
+
+  /** Category Match validates and starts on its own page after data loads. */
+  openCategoryMatch(): void {
+    if (this.openingCategoryMatch) return;
+    this.openingCategoryMatch = true;
+    void this.router.navigate(['/category-match']).finally(() => {
+      this.openingCategoryMatch = false;
+    });
   }
 
   private syncPatientMode(): void {

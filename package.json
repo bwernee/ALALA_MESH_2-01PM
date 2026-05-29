@@ -17,6 +17,7 @@
     "open:android": "node ./node_modules/@capacitor/cli/bin/capacitor open android",
     "android:prep": "npm run build && npm run sync:android",
     "android:prep:dev": "npm run build:dev && npm run sync:android",
+    "android:icons": "node scripts/generate-android-icons.mjs",
     "adroid:prep": "npm run android:prep",
     "firebase:disable-enumeration": "node functions/scripts/disable-email-enumeration.js"
   },
@@ -85,6 +86,7 @@
     "karma-coverage": "~2.2.0",
     "karma-jasmine": "~5.1.0",
     "karma-jasmine-html-reporter": "~2.1.0",
+    "sharp": "^0.34.2",
     "typescript": "~5.8.0"
   },
   "description": "An Ionic project"

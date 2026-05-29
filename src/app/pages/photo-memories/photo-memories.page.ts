@@ -6,6 +6,12 @@ import { FirebaseService } from '../../services/firebase.service';
 import { Location } from '@angular/common';
 import type { Unsubscribe } from '@firebase/firestore';
 import { ConfirmService } from '../../services/confirm.service';
+import {
+  builtinFlashcardLegacyStorageKey,
+  builtinFlashcardStorageKey,
+  removeBuiltinFlashcardFromLocalStorage,
+  type BuiltinCardsPrefix,
+} from '../../utils/flashcard-local-cache.util';
 
 
 type BuiltinCategory = 'people' | 'places' | 'objects';
@@ -98,6 +104,18 @@ export class PhotoMemoriesPage implements OnInit, OnDestroy {
   editCardCategory = '';
   cardBeingEdited: UnifiedCard | null = null;
   customCategories: { id: string; name: string }[] = [];
+
+  get canSaveCardEdit(): boolean {
+    const card = this.cardBeingEdited;
+    if (!card) return false;
+    const nextLabel = (this.editCardLabel || '').trim();
+    const prevLabel = (card.label || '').trim();
+    const nextImg = (this.editCardImage || '').trim();
+    const prevImg = (card.image || '').trim();
+    const nextCat = (this.editCardCategory || '').trim();
+    const prevCat = (this.getCardCategoryValue(card) || '').trim();
+    return !!nextLabel && (nextLabel !== prevLabel || nextImg !== prevImg || nextCat !== prevCat);
+  }
 
   
   private isDeleting = false;
@@ -296,42 +314,45 @@ export class PhotoMemoriesPage implements OnInit, OnDestroy {
     }
   }
 
-  private readBuiltin(key: 'peopleCards' | 'placesCards' | 'objectsCards', cat: BuiltinCategory): UnifiedCard[] {
+  private builtinStorageKeysFor(key: BuiltinCardsPrefix): string[] {
     const user = this.firebaseService.getCurrentUser();
     const uid = user ? user.uid : 'anon';
-    const scopedKey = `${key}_${uid}`;
-    const raw = localStorage.getItem(scopedKey);
-    
-    if (!raw) return [];
-    try {
-      const arr = JSON.parse(raw) as RawCard[];
-      
-      
-      
-      const migratedArr = this.migrateCardsWithIds(arr, key);
-      if (migratedArr !== arr) {
-        localStorage.setItem(scopedKey, JSON.stringify(migratedArr));
-        
+    const patientId = localStorage.getItem('selectedPatientId') || uid;
+    return [
+      builtinFlashcardStorageKey(key, uid, patientId),
+      builtinFlashcardLegacyStorageKey(key, uid),
+      `${key}_${uid}`,
+    ];
+  }
+
+  private readBuiltin(key: BuiltinCardsPrefix, cat: BuiltinCategory): UnifiedCard[] {
+    for (const scopedKey of this.builtinStorageKeysFor(key)) {
+      const raw = localStorage.getItem(scopedKey);
+      if (!raw) continue;
+      try {
+        const arr = JSON.parse(raw) as RawCard[];
+        const migratedArr = this.migrateCardsWithIds(arr, key);
+        if (migratedArr !== arr) {
+          localStorage.setItem(scopedKey, JSON.stringify(migratedArr));
+        }
+        const seen = new Set<string>();
+        const unique = migratedArr.filter((c) => {
+          const label = (c.label || c.name || '').toString().trim().toLowerCase();
+          const image = (c.image || c.photo || c.photoUrl || c.imagePath || '').toString();
+          const dedupeKey = `${label}::${image}`;
+          if (seen.has(dedupeKey)) return false;
+          seen.add(dedupeKey);
+          return true;
+        });
+        const result = unique
+          .map((c, i) => this.normalizeBuiltin(c, cat, key, i))
+          .filter((x): x is UnifiedCard => !!x && !!x.label && !!x.image);
+        if (result.length) return result;
+      } catch (e) {
+        console.error(`readBuiltin(${key}) error:`, e);
       }
-      
-      
-      const seen = new Set<string>();
-      const unique = migratedArr.filter((c) => {
-        const label = (c.label || c.name || '').toString().trim().toLowerCase();
-        const image = (c.image || c.photo || c.photoUrl || c.imagePath || '').toString();
-        const key = `${label}::${image}`;
-        if (seen.has(key)) return false;
-        seen.add(key); return true;
-      });
-      const result = unique
-        .map((c, i) => this.normalizeBuiltin(c, cat, key, i))
-        .filter((x): x is UnifiedCard => !!x && !!x.label && !!x.image);
-      
-      return result;
-    } catch (e) {
-      console.error(`readBuiltin(${key}) error:`, e);
-      return [];
     }
+    return [];
   }
 
   private normalizeBuiltin(
@@ -576,7 +597,8 @@ export class PhotoMemoriesPage implements OnInit, OnDestroy {
     if (!this.selectedCard || this.isPatientMode) return;
     const ok = await this.confirmService.confirm({
       title: 'Delete this photo?',
-      message: 'This photo will be permanently removed.',
+      message:
+        'This photo will be removed from Photo Memories and Memory Cards. You can upload it again later if needed.',
       confirmText: 'Delete',
       cancelText: 'Cancel',
       tone: 'danger',
@@ -840,7 +862,8 @@ export class PhotoMemoriesPage implements OnInit, OnDestroy {
 
     const ok = await this.confirmService.confirm({
       title: 'Delete this photo?',
-      message: 'This photo will be permanently removed.',
+      message:
+        'This photo will be removed from Photo Memories and Memory Cards. You can upload it again later if needed.',
       confirmText: 'Delete',
       cancelText: 'Cancel',
       tone: 'danger',
@@ -855,7 +878,7 @@ export class PhotoMemoriesPage implements OnInit, OnDestroy {
     const selectedCardsList = this.cards.filter(card => this.selectedCards.has(card.id));
     const ok = await this.confirmService.confirm({
       title: 'Delete memories?',
-      message: `Delete ${this.selectedCards.size} selected memories? This can’t be undone.`,
+      message: `Delete ${this.selectedCards.size} selected photo${this.selectedCards.size === 1 ? '' : 's'}? They will also be removed from Memory Cards and deleted from the cloud.`,
       confirmText: 'Delete',
       cancelText: 'Cancel',
       tone: 'danger'
@@ -981,32 +1004,9 @@ export class PhotoMemoriesPage implements OnInit, OnDestroy {
       
       
       if (card.origin.kind === 'builtin') {
-        const storageKey = `${card.origin.key}_${this.firebaseService.getCurrentUser()?.uid || 'anon'}`;
-        
-        const existing = JSON.parse(localStorage.getItem(storageKey) || '[]');
-        const beforeCount = existing.length;
-        
-        
-        const updated = existing.filter((item: any) => {
-          const matches = item.id !== card.id;
-          if (!matches) {
-            console.log('️ Found card to delete:', { 
-              itemId: item.id, 
-              cardId: card.id, 
-              itemLabel: item.label || item.name,
-              cardLabel: card.label 
-            });
-          }
-          return matches;
-        });
-        const afterCount = updated.length;
-        localStorage.setItem(storageKey, JSON.stringify(updated));
-        
-        
-        if (beforeCount === afterCount) {
-          console.warn('️ Card was not found in builtin storage:', card.id);
-          console.warn('️ Available IDs in storage:', existing.map((c: any) => c.id));
-        }
+        const uid = this.firebaseService.getCurrentUser()?.uid || 'anon';
+        const patientId = localStorage.getItem('selectedPatientId') || uid;
+        removeBuiltinFlashcardFromLocalStorage(card.origin.key, uid, card.id, patientId);
       } else {
         console.warn('️ Photo Memories only handles builtin categories (People, Places, Objects). Ignoring:', card.origin);
       }

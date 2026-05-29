@@ -42,7 +42,7 @@
         </span>
       </a>
 
-      <a class="brain-game-row" routerLink="/brain-game-category/category-match" role="listitem">
+      <button type="button" class="brain-game-row" (click)="openCategoryMatch()" role="listitem">
         <div class="brain-game-row__icon brain-game-row__icon--thumb" aria-hidden="true">
           <img
             src="assets/brain-games/category-match.png"
@@ -57,7 +57,7 @@
         <span class="brain-game-row__play" aria-hidden="true">
           <ion-icon name="play"></ion-icon>
         </span>
-      </a>
+      </button>
 
       <a class="brain-game-row" routerLink="/memory-recall" role="listitem">
         <div class="brain-game-row__icon brain-game-row__icon--thumb" aria-hidden="true">
@@ -76,6 +76,23 @@
         </span>
       </a>
 
+      <a class="brain-game-row" routerLink="/memory-flip" role="listitem">
+        <div class="brain-game-row__icon brain-game-row__icon--thumb" aria-hidden="true">
+          <img
+            src="assets/brain-games/memory-flip.png"
+            alt=""
+            class="brain-game-row__icon-img"
+            decoding="async" />
+        </div>
+        <div class="brain-game-row__body">
+          <h2 class="brain-game-row__title">Memory Flip</h2>
+          <p class="brain-game-row__desc">Match gentle picture pairs</p>
+        </div>
+        <span class="brain-game-row__play" aria-hidden="true">
+          <ion-icon name="play"></ion-icon>
+        </span>
+      </a>
+
       <a class="brain-game-row" routerLink="/guess-the-silhouettes" role="listitem">
         <div class="brain-game-row__icon brain-game-row__icon--thumb" aria-hidden="true">
           <img
@@ -87,19 +104,6 @@
         <div class="brain-game-row__body">
           <h2 class="brain-game-row__title">Guess the Silhouettes</h2>
           <p class="brain-game-row__desc">Guess the shape</p>
-        </div>
-        <span class="brain-game-row__play" aria-hidden="true">
-          <ion-icon name="play"></ion-icon>
-        </span>
-      </a>
-
-      <a class="brain-game-row" routerLink="/memory-flip" role="listitem">
-        <div class="brain-game-row__icon brain-game-row__icon--deep" aria-hidden="true">
-          <ion-icon name="copy-outline"></ion-icon>
-        </div>
-        <div class="brain-game-row__body">
-          <h2 class="brain-game-row__title">Memory Flip</h2>
-          <p class="brain-game-row__desc">Match gentle picture pairs</p>
         </div>
         <span class="brain-game-row__play" aria-hidden="true">
           <ion-icon name="play"></ion-icon>

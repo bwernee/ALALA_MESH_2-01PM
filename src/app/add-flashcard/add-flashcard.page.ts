@@ -12,6 +12,10 @@ import { MediaService } from '../services/media.service';
 import { FirebaseService } from '../services/firebase.service';
 import { ConfirmModalComponent } from '../shared/confirm-modal/confirm-modal.component';
 import { readPatientCategoriesFromStorage } from '../utils/patient-categories.util';
+import {
+  getDuplicateFlashcardLabelToast,
+  loadAllMemoryRecallPictures,
+} from '../utils/flashcard-label-validation.util';
 
 
 import { Capacitor } from '@capacitor/core';
@@ -181,6 +185,19 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
 
   ionViewWillEnter(): void {
     if (this.isMemoryRecallPictureMode) return;
+    // Defensive reset for consecutive uploads (Ionic can reuse this page instance).
+    // Only reset when creating a new card (not edit mode).
+    if (!this.isEditMode) {
+      this.name = '';
+      this.image = null;
+      this.pendingImage = null;
+      this.isImageConfirmOpen = false;
+      this.audio = null;
+      this.audioDuration = 0;
+      this.currentTime = 0;
+      this.isPlaying = false;
+      this.isSaving = false;
+    }
     const qpId = this.route.snapshot.queryParamMap.get('defaultCategoryId') || undefined;
     const qpBuiltin = this.route.snapshot.queryParamMap.get('defaultCategory') || undefined;
     if (!qpId && !qpBuiltin) {
@@ -637,6 +654,7 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
       this.audio = candidateUrl;
       this.audioDuration = duration;
       this.cdr.detectChanges();
+      await this.primeAudioPlayerDisplay();
     } catch (err) {
       console.error('Audio selection failed:', err);
       alert(`Audio selection failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
@@ -812,8 +830,8 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
       if (duration > MAX_RECORDING_TIME + 0.05) {
         await this.confirmService.confirm({
           title: 'Audio too long',
-          message: 'Audio exceeds the 60-second limit.',
-          confirmText: 'Choose Another Audio',
+          message: 'Keep uploads at 60 seconds or less.',
+          confirmText: 'Choose another',
           cancelText: 'Cancel',
           showDismiss: true,
           afterDismiss: (ok) => {
@@ -830,6 +848,7 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
       this.isPlaying = false;
       this.currentTime = 0;
       this.cdr.markForCheck();
+      await this.primeAudioPlayerDisplay();
 
       await this.confirmService.notify('Audio saved successfully', 'Saved');
     } catch (e) {
@@ -937,16 +956,19 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
       }
 
       const save = await this.confirmService.confirm({
-        title: 'Maximum recording duration reached',
-        message: 'Do you want to save this recording?',
-        confirmText: 'Save Recording',
+        title: '60-second limit reached',
+        message: 'Save this recording?',
+        confirmText: 'Save',
         cancelText: 'Cancel',
       });
 
       if (save) {
         this.audio = normalized;
         this.audioDuration = Math.min(duration, MAX_RECORDING_TIME);
+        this.isPlaying = false;
+        this.currentTime = 0;
         this.cdr.markForCheck();
+        await this.primeAudioPlayerDisplay();
       } else {
         this.audio = null;
         this.audioDuration = 0;
@@ -1146,12 +1168,104 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
     return `${m}:${s.toString().padStart(2, '0')}`;
   }
 
+  /** Show preview at 0:00 with duration — no need to tap Play first. */
+  private async primeAudioPlayerDisplay(): Promise<void> {
+    if (!this.audio) return;
+    this.currentTime = 0;
+    this.isPlaying = false;
+    this.cdr.detectChanges();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+    const el = this.audioPlayer?.nativeElement;
+    if (!el) {
+      this.cdr.markForCheck();
+      return;
+    }
+
+    try {
+      el.pause();
+      el.currentTime = 0;
+      el.load();
+      await new Promise<void>((resolve) => {
+        const finish = () => {
+          el.removeEventListener('loadedmetadata', finish);
+          resolve();
+        };
+        if (el.readyState >= 1 && isFinite(el.duration) && el.duration > 0) {
+          resolve();
+          return;
+        }
+        el.addEventListener('loadedmetadata', finish, { once: true });
+        window.setTimeout(finish, 2500);
+      });
+      const d = el.duration;
+      if (isFinite(d) && d > 0) {
+        this.audioDuration = Math.min(d, MAX_RECORDING_TIME);
+      }
+      el.currentTime = 0;
+      this.currentTime = 0;
+    } catch (e) {
+      console.warn('primeAudioPlayerDisplay', e);
+    }
+    this.cdr.markForCheck();
+  }
+
+  private loadCardsForDuplicateCheck(): Array<{ id: string; label: string }> {
+    const user = this.firebaseService.getCurrentUser();
+    const uid = user ? user.uid : 'anon';
+    const patientId = (localStorage.getItem('selectedPatientId') || uid).trim() || uid;
+
+    if (this.activeTarget === 'custom' && this.selectedCustomCategoryId) {
+      const key = this.cardsKeyFor(this.selectedCustomCategoryId);
+      return this.safeGetArray<{ id: string; label?: string }>(key).map((c) => ({
+        id: c.id,
+        label: c.label || '',
+      }));
+    }
+
+    const scopedKey = `${this.category}Cards_${uid}_${patientId}`;
+    const legacyKey = `${this.category}Cards_${uid}`;
+    const byId = new Map<string, { id: string; label: string }>();
+    for (const c of [
+      ...this.safeGetArray<BuiltinCard>(legacyKey),
+      ...this.safeGetArray<BuiltinCard>(scopedKey),
+    ]) {
+      if (c?.id) byId.set(c.id, { id: c.id, label: c.label || '' });
+    }
+    return [...byId.values()];
+  }
+
+  private async assertMemoryRecallNameAvailable(): Promise<boolean> {
+    const name = this.name.trim();
+    if (!name) return false;
+    const existing = await loadAllMemoryRecallPictures(this.firebaseService);
+    const toast = getDuplicateFlashcardLabelToast(
+      existing,
+      name,
+      this.memoryRecallEditPictureId,
+      'memory-recall'
+    );
+    if (!toast) return true;
+    await this.confirmService.notify(toast.message, toast.title);
+    return false;
+  }
+
+  private async assertFlashcardNameAvailable(): Promise<boolean> {
+    const name = this.name.trim();
+    if (!name) return false;
+    const cards = this.loadCardsForDuplicateCheck();
+    const toast = getDuplicateFlashcardLabelToast(cards, name, this.editCardId, 'memory-card');
+    if (!toast) return true;
+    await this.confirmService.notify(toast.message, toast.title);
+    return false;
+  }
+
   
   private async showAudioUploadDurationError(): Promise<void> {
     const pickAnother = await this.confirmService.confirm({
       title: 'Audio too long',
-      message: 'Audio exceeds the 60-second limit.',
-      confirmText: 'Choose Another Audio',
+      message: 'Keep uploads at 60 seconds or less.',
+      confirmText: 'Choose another',
       cancelText: 'Cancel',
     });
     if (pickAnother) {
@@ -1162,8 +1276,8 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
   private async showAudioDurationError(): Promise<void> {
     const pickAnother = await this.confirmService.confirm({
       title: 'Audio too long',
-      message: 'Audio exceeds the 60-second limit.',
-      confirmText: 'Choose Another Audio',
+      message: 'Keep uploads at 60 seconds or less.',
+      confirmText: 'Choose another',
       cancelText: 'Cancel',
     });
     if (pickAnother) {
@@ -1557,6 +1671,10 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
       return;
     }
 
+    if (!(await this.assertMemoryRecallNameAvailable())) {
+      return;
+    }
+
     this.isSaving = true;
     try {
 
@@ -1626,6 +1744,10 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
       return;
     }
     if (await this.maybePromptToStopRecording('save this flashcard')) return;
+
+    if (this.audio) {
+      await this.primeAudioPlayerDisplay();
+    }
     
     console.log(' Starting save process...');
     console.log(' Name:', this.name);
@@ -1648,6 +1770,10 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
     
     if (this.activeTarget === 'custom' && !this.selectedCustomCategoryId) {
       await this.showAlert('Missing Category', 'Please choose one of your categories.');
+      return;
+    }
+
+    if (!(await this.assertFlashcardNameAvailable())) {
       return;
     }
 

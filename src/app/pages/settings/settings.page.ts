@@ -21,13 +21,14 @@ import { validateProfileImageDataUrl, validateProfileImageFile } from '../../uti
 import {
   ACCOUNT_SESSION_CHANGED_EVENT,
   ACCOUNT_SESSION_CLEARED_EVENT,
+  NOTIFICATION_HISTORY_REFRESH_EVENT,
   notifyNotificationUiReset,
 } from '../../utils/account-session.util';
 import { releaseStuckModalLayers } from '../../utils/modal-overlay.util';
 
 type TrustedFamilyStackSlot =
   | { type: 'photo'; photoUrl: string; label?: string }
-  | { type: 'initials'; label: string }
+  | { type: 'icon' }
   | { type: 'more'; label: string };
 
 @Component({
@@ -80,12 +81,11 @@ export class SettingsPage implements OnInit, OnDestroy, ViewWillEnter, ViewWillL
   trustedFamilySectionLoading = false;
   pendingInvitesSent: TrustedPatientInvite[] = [];
   activeGrants: PatientAccessGrantSummary[] = [];
+  showTrustedFamilyInviteModal = false;
   showTrustedFamilyAccessModal = false;
   showTrustedFamilyPendingModal = false;
   accessListExpanded = false;
   pendingListExpanded = false;
-  expandedSections: { [key: string]: boolean } = { contacts: false };
-  contactsSectionToggleBusy = false;
   clearAllDataBusy = false;
   logoutBusy = false;
   deletePatientBusy = false;
@@ -150,10 +150,35 @@ export class SettingsPage implements OnInit, OnDestroy, ViewWillEnter, ViewWillL
   }
 
   private closeTrustedFamilyModals(): void {
+    this.showTrustedFamilyInviteModal = false;
     this.showTrustedFamilyAccessModal = false;
     this.showTrustedFamilyPendingModal = false;
     this.accessListExpanded = false;
     this.pendingListExpanded = false;
+  }
+
+  async openTrustedFamilyInviteModal(): Promise<void> {
+    if (!this.showTrustedFamilyEntry) return;
+    this.showTrustedFamilyInviteModal = true;
+    this.trustedFamilySectionLoading = true;
+    this.cdr.markForCheck();
+    try {
+      if (this.trustedFamilyPanelReady) {
+        this.applyTrustedFamilyPatientFromAppSelection();
+      }
+      await this.loadTrustedFamilyPanelData({
+        reloadPatients: !this.trustedFamilyPanelReady,
+        reloadLists: true,
+      });
+    } finally {
+      this.trustedFamilySectionLoading = false;
+      this.cdr.markForCheck();
+    }
+  }
+
+  closeTrustedFamilyInviteModal(): void {
+    this.showTrustedFamilyInviteModal = false;
+    this.cdr.markForCheck();
   }
 
   private async releaseModalLayers(): Promise<void> {
@@ -242,9 +267,7 @@ export class SettingsPage implements OnInit, OnDestroy, ViewWillEnter, ViewWillL
     }
     await this.loadUserDataFromFirebase();
     await this.refreshTrustedFamilyCaregiverFlag();
-    if (this.expandedSections['contacts'] && this.canManageTrustedFamily) {
-      await this.loadTrustedFamilyPanelData({ reloadPatients: true, reloadLists: true });
-    } else if (!this.canManageTrustedFamily) {
+    if (!this.canManageTrustedFamily) {
       this.resetTrustedFamilyPanelState();
     }
     this.refreshSettingsPatientExitAction();
@@ -255,17 +278,6 @@ export class SettingsPage implements OnInit, OnDestroy, ViewWillEnter, ViewWillL
   async ionViewWillEnter() {
     this.syncPatientMode();
     await this.refreshTrustedFamilyCaregiverFlag();
-    if (this.expandedSections['contacts'] && this.canManageTrustedFamily) {
-      const prevPid = this.trustedFamilyPatientId;
-      if (this.trustedFamilyPanelReady) {
-        this.applyTrustedFamilyPatientFromAppSelection();
-      }
-      const pidChanged = prevPid !== this.trustedFamilyPatientId;
-      await this.loadTrustedFamilyPanelData({
-        reloadPatients: !this.trustedFamilyPanelReady || pidChanged,
-        reloadLists: !this.trustedFamilyPanelReady || pidChanged,
-      });
-    }
     this.refreshSettingsPatientExitAction();
     this.cdr.markForCheck();
   }
@@ -504,22 +516,21 @@ export class SettingsPage implements OnInit, OnDestroy, ViewWillEnter, ViewWillL
     return (g.displayName || '').trim() || (g.familyMemberId || '').trim();
   }
 
-  /** Up to 3 stacked circles: 2 profiles + remainder count. */
+  /** Up to 3 stacked circles: show 3 faces when ≤3 grants; otherwise 2 faces + +N. */
   get accessStackSlots(): TrustedFamilyStackSlot[] {
     const grants = this.activeGrants || [];
     if (!grants.length) return [];
     const slots: TrustedFamilyStackSlot[] = [];
-    const firstTwo = grants.slice(0, 2);
-    for (const g of firstTwo) {
+    const visibleCount = grants.length <= 3 ? grants.length : 2;
+    for (const g of grants.slice(0, visibleCount)) {
       const photo = (g.photoUrl || '').trim();
-      const name = this.grantDisplayFirstName(g);
       if (photo) {
         slots.push({ type: 'photo', photoUrl: photo });
       } else {
-        slots.push({ type: 'initials', label: (name || '?').slice(0, 1).toUpperCase() });
+        slots.push({ type: 'icon' });
       }
     }
-    const remaining = grants.length - firstTwo.length;
+    const remaining = grants.length - visibleCount;
     if (remaining > 0) {
       slots.push({ type: 'more', label: `+${remaining}` });
     }
@@ -551,7 +562,7 @@ export class SettingsPage implements OnInit, OnDestroy, ViewWillEnter, ViewWillL
       if (photo) {
         slots.push({ type: 'photo', photoUrl: photo });
       } else {
-        slots.push({ type: 'initials', label: (name || '?').slice(0, 1).toUpperCase() });
+        slots.push({ type: 'icon' });
       }
     }
     const remaining = invites.length - firstTwo.length;
@@ -660,40 +671,6 @@ export class SettingsPage implements OnInit, OnDestroy, ViewWillEnter, ViewWillL
     return (this.inviteePhotoCache[(uid || '').trim()] || '').trim();
   }
 
-  async toggleSection(section: string): Promise<void> {
-    if (section !== 'contacts' || this.contactsSectionToggleBusy) {
-      return;
-    }
-
-    const willExpand = !this.expandedSections[section];
-    this.expandedSections[section] = willExpand;
-    this.cdr.markForCheck();
-
-    if (!willExpand) {
-      return;
-    }
-
-    this.contactsSectionToggleBusy = true;
-    try {
-      if (!this.canManageTrustedFamily) {
-        await this.refreshTrustedFamilyCaregiverFlag();
-      }
-      if (this.canManageTrustedFamily) {
-        const prevPid = this.trustedFamilyPatientId;
-        await this.loadTrustedFamilyPanelData({
-          reloadPatients: !this.trustedFamilyPanelReady,
-          reloadLists: true,
-        });
-        if (prevPid !== this.trustedFamilyPatientId) {
-          this.lastTrustedFamilyListsPatientId = '';
-        }
-      }
-    } finally {
-      this.contactsSectionToggleBusy = false;
-      this.cdr.markForCheck();
-    }
-  }
-
   goToPatientsDashboard() {
     this.router.navigate(['/patients-dashboard']);
   }
@@ -800,11 +777,41 @@ export class SettingsPage implements OnInit, OnDestroy, ViewWillEnter, ViewWillL
     await this.confirmService.notify(message);
   }
 
-  private refreshSettingsPatientExitAction(): void {
-    const uid =
+  private signedInUid(): string {
+    return (
       this.firebaseService.getCurrentUser()?.uid?.trim() ||
       localStorage.getItem('userId')?.trim() ||
-      '';
+      ''
+    );
+  }
+
+  /** Main caregiver for the currently scoped patient (not shared/grantee access). */
+  private viewerOwnsScopedPatient(): boolean {
+    const uid = this.signedInUid();
+    if (!uid) return false;
+
+    let selected = '';
+    let ownerLs = '';
+    try {
+      selected = (localStorage.getItem('selectedPatientId') || '').trim();
+      ownerLs = (localStorage.getItem(PATIENT_OWNER_CAREGIVER_LS_KEY) || '').trim();
+    } catch {
+      selected = '';
+      ownerLs = '';
+    }
+    if (!selected) return true;
+
+    const effectiveOwner = (ownerLs || uid).trim();
+    return effectiveOwner === uid;
+  }
+
+  /** Trusted family entry + invites only for primary caregivers on their own patient scope. */
+  get showTrustedFamilyEntry(): boolean {
+    return this.canManageTrustedFamily && this.viewerOwnsScopedPatient();
+  }
+
+  private refreshSettingsPatientExitAction(): void {
+    const uid = this.signedInUid();
     let selected = '';
     let ownerLs = '';
     try {
@@ -1011,30 +1018,29 @@ export class SettingsPage implements OnInit, OnDestroy, ViewWillEnter, ViewWillL
 
   async cancelPendingTrustedInviteSent(inv: TrustedPatientInvite, ev?: Event): Promise<void> {
     ev?.stopPropagation();
-    if (!this.canManageTrustedFamily || !inv?.id || this.cancelInviteBusyId) return;
+    if (!this.canManageTrustedFamily || !inv?.id) return;
     const ok = await this.settingsConfirm({
       header: 'Cancel invitation?',
       message:
         'The trusted family member will no longer see this invite. You can send a new invitation afterward.',
       confirmText: 'Cancel invite',
       cancelText: 'Back',
+      confirmBusyText: 'Cancelling…',
+      run: async () => {
+        await this.firebaseService.cancelPendingTrustedPatientInviteAsCaregiver(inv.id);
+      },
     });
     if (!ok) return;
-    this.cancelInviteBusyId = inv.id;
-    this.cdr.markForCheck();
-    try {
-      await this.firebaseService.cancelPendingTrustedPatientInviteAsCaregiver(inv.id);
-      this.pendingInvitesSent = this.pendingInvitesSent.filter((i) => i.id !== inv.id);
-      if (!this.pendingInvitesSent.length) {
-        this.closeTrustedFamilyPendingModal();
-      }
-      await this.settingsNotice('Pending invitation removed.', 'Cancelled');
-    } catch (e: any) {
-      await this.settingsNotice(this.userFacingErrorMessage(e, 'Could not cancel invite.'), 'Error');
-    } finally {
-      this.cancelInviteBusyId = '';
-      this.cdr.markForCheck();
+    this.pendingInvitesSent = this.pendingInvitesSent.filter((i) => i.id !== inv.id);
+    if (!this.pendingInvitesSent.length) {
+      this.closeTrustedFamilyPendingModal();
     }
+    try {
+      window.dispatchEvent(new CustomEvent(NOTIFICATION_HISTORY_REFRESH_EVENT));
+    } catch {
+      /* ignore */
+    }
+    await this.settingsNotice('Invitation cancelled. It will appear in notification history.', 'Cancelled');
   }
 
   private validateTrustedFamilyContact(contact: string): string | null {
@@ -1075,7 +1081,7 @@ export class SettingsPage implements OnInit, OnDestroy, ViewWillEnter, ViewWillL
 
     const pid = (this.trustedFamilyPatientId || '').trim();
     const contact = (this.trustedFamilyContact || '').trim();
-    if (!this.canManageTrustedFamily) return;
+    if (!this.showTrustedFamilyEntry) return;
     if (!pid) {
       await this.settingsNotice(
         'Choose a patient on the Patients tab first, then come back here.',
@@ -1086,31 +1092,28 @@ export class SettingsPage implements OnInit, OnDestroy, ViewWillEnter, ViewWillL
 
     const contactError = this.validateTrustedFamilyContact(contact);
     if (contactError) {
-      await this.settingsNotice(contactError, 'Contact required', {
-        afterDismiss: () => {
-          this.trustedFamilyContact = '';
-        },
-      });
+      await this.confirmService.error(contactError);
       return;
     }
 
     this.trustedFamilyLoading = true;
     this.cdr.markForCheck();
     try {
-      const ok = await this.settingsConfirm({
-        header: 'Are you sure?',
-        message: 'Do you want to send an invitation to trusted family?',
-        confirmText: 'Send invitation',
-        confirmBusyText: 'Sending…',
-        run: async () => {
-          await this.firebaseService.sendTrustedPatientAccessInvite(pid, contact);
-        },
-      });
-      if (ok) {
-        this.trustedFamilyContact = '';
-        this.queueTrustedFamilyListsRefresh();
-        await this.settingsNotice('Invitation sent successfully.', 'Success');
+      await this.firebaseService.sendTrustedPatientAccessInvite(pid, contact);
+      this.trustedFamilyContact = '';
+      this.closeTrustedFamilyInviteModal();
+      await this.releaseModalLayers();
+      this.queueTrustedFamilyListsRefresh();
+      try {
+        window.dispatchEvent(new CustomEvent(NOTIFICATION_HISTORY_REFRESH_EVENT));
+      } catch {
+        /* ignore */
       }
+      await this.confirmService.success('Invitation sent successfully.');
+    } catch (e: unknown) {
+      await this.confirmService.error(
+        this.userFacingErrorMessage(e, 'Couldn’t send invite. Try again.')
+      );
     } finally {
       this.trustedFamilyLoading = false;
       this.cdr.markForCheck();
@@ -1127,6 +1130,7 @@ export class SettingsPage implements OnInit, OnDestroy, ViewWillEnter, ViewWillL
 
   private syncPatientMode(): void {
     this.isPatientMode = this.patientMode.isPatientModeEnabled();
+    this.refreshSettingsPatientExitAction();
     this.cdr.markForCheck();
   }
 

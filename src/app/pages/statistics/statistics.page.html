@@ -232,15 +232,15 @@
           </div>
         </div>
 
-        <!-- Flashcards / silhouettes metrics -->
-        <div class="stats-grid stats-grid--metrics" *ngIf="selectedGameTab !== 'memory-recall' && selectedGameTab !== 'memory-flip'">
-          <div class="stat-card cards">
+        <!-- Flashcards: percent + avg time (no large totals like 500+ items) -->
+        <div class="stats-grid stats-grid--metrics" *ngIf="selectedGameTab === 'flashcards'">
+          <div class="stat-card record">
             <div class="stat-icon">
-              <ion-icon name="library-outline"></ion-icon>
+              <ion-icon name="ribbon-outline"></ion-icon>
             </div>
             <div class="stat-content">
-              <h3>{{ overallStats.totalCards }}</h3>
-              <p>Cards Reviewed</p>
+              <h3>{{ overallStats.accuracy }}%</h3>
+              <p>Accuracy</p>
             </div>
           </div>
 
@@ -250,7 +250,40 @@
             </div>
             <div class="stat-content">
               <h3>{{ formatSeconds(overallStats.avgTimePerCard) }}</h3>
-              <p>Avg Time/Card</p>
+              <p>Avg time per question</p>
+            </div>
+          </div>
+
+          <div class="stat-card cards">
+            <div class="stat-icon">
+              <ion-icon name="calendar-outline"></ion-icon>
+            </div>
+            <div class="stat-content">
+              <h3>{{ overallStats.sessionsPlayed }}</h3>
+              <p>Sessions played</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Guess the Silhouettes -->
+        <div class="stats-grid stats-grid--metrics" *ngIf="selectedGameTab === 'silhouettes'">
+          <div class="stat-card cards">
+            <div class="stat-icon">
+              <ion-icon name="help-circle-outline"></ion-icon>
+            </div>
+            <div class="stat-content">
+              <h3>{{ overallStats.totalCards }}</h3>
+              <p>Items answered</p>
+            </div>
+          </div>
+
+          <div class="stat-card time">
+            <div class="stat-icon">
+              <ion-icon name="time-outline"></ion-icon>
+            </div>
+            <div class="stat-content">
+              <h3>{{ formatMinutesSeconds(overallStats.totalPracticeSeconds) }}</h3>
+              <p>Total practice time</p>
             </div>
           </div>
 
@@ -259,39 +292,25 @@
               <ion-icon name="ribbon-outline"></ion-icon>
             </div>
             <div class="stat-content stat-content--record">
-              <h3 class="stat-record-fraction" aria-label="Correct answers out of cards reviewed">
+              <h3 class="stat-record-fraction" aria-label="Correct answers out of items answered">
                 <span class="stat-record-num">{{ overallStats.recordCorrect }}</span>
                 <span class="stat-record-sep" aria-hidden="true">/</span>
                 <span class="stat-record-den">{{ overallStats.recordTotal }}</span>
               </h3>
-              <p>Record</p>
+              <p>Correct answers</p>
             </div>
           </div>
         </div>
 
-        <!-- Memory Recall metrics (3 key stats) -->
+        <!-- Memory Recall: same layout as Flashcards (%, avg, sessions) -->
         <div class="stats-grid stats-grid--metrics" *ngIf="selectedGameTab === 'memory-recall'">
           <div class="stat-card record">
             <div class="stat-icon">
               <ion-icon name="ribbon-outline"></ion-icon>
             </div>
-            <div class="stat-content stat-content--record">
-              <h3 class="stat-record-fraction" aria-label="Correct answers out of study items in period">
-                <span class="stat-record-num">{{ memoryRecallDisplay.correctAnswers }}</span>
-                <span class="stat-record-sep" aria-hidden="true">/</span>
-                <span class="stat-record-den">{{ memoryRecallDisplay.totalQuestions }}</span>
-              </h3>
-              <p>Correct (period)</p>
-            </div>
-          </div>
-
-          <div class="stat-card time">
-            <div class="stat-icon">
-              <ion-icon name="alert-circle-outline"></ion-icon>
-            </div>
             <div class="stat-content">
-              <h3>{{ memoryRecallDisplay.falseSelections }}</h3>
-              <p>False Selections</p>
+              <h3>{{ overallStats.accuracy }}%</h3>
+              <p>Delayed recall</p>
             </div>
           </div>
 
@@ -300,41 +319,51 @@
               <ion-icon name="time-outline"></ion-icon>
             </div>
             <div class="stat-content">
-              <h3>{{ formatSeconds(memoryRecallDisplay.totalTimeSeconds) }}</h3>
-              <p>Avg Recall Time (per round)</p>
+              <h3>{{ formatSeconds(overallStats.avgTimePerCard) }}</h3>
+              <p>Avg time per item</p>
+            </div>
+          </div>
+
+          <div class="stat-card cards">
+            <div class="stat-icon">
+              <ion-icon name="calendar-outline"></ion-icon>
+            </div>
+            <div class="stat-content">
+              <h3>{{ overallStats.sessionsPlayed }}</h3>
+              <p>Sessions played</p>
             </div>
           </div>
         </div>
 
-        <!-- Memory Flip metrics: Avg Time/Pair, Wrong Attempts, Matched Pairs -->
+        <!-- Memory Flip: same layout as Flashcards (%, avg, sessions) -->
         <div class="stats-grid stats-grid--metrics" *ngIf="selectedGameTab === 'memory-flip'">
+          <div class="stat-card record">
+            <div class="stat-icon">
+              <ion-icon name="ribbon-outline"></ion-icon>
+            </div>
+            <div class="stat-content">
+              <h3>{{ overallStats.accuracy }}%</h3>
+              <p>Match rate</p>
+            </div>
+          </div>
+
           <div class="stat-card time">
             <div class="stat-icon">
               <ion-icon name="time-outline"></ion-icon>
             </div>
             <div class="stat-content">
-              <h3>{{ formatSeconds(memoryFlipDisplay.avgTimePerPairSeconds, 1) }}</h3>
-              <p>Avg Time/Pair</p>
+              <h3>{{ formatSeconds(overallStats.avgTimePerCard, 1) }}</h3>
+              <p>Avg time per pair</p>
             </div>
           </div>
 
-          <div class="stat-card time">
+          <div class="stat-card cards">
             <div class="stat-icon">
-              <ion-icon name="close-circle-outline"></ion-icon>
+              <ion-icon name="calendar-outline"></ion-icon>
             </div>
             <div class="stat-content">
-              <h3>{{ memoryFlipDisplay.wrongAttemptsTotal }}</h3>
-              <p>Wrong Attempts</p>
-            </div>
-          </div>
-
-          <div class="stat-card record">
-            <div class="stat-icon">
-              <ion-icon name="git-compare-outline"></ion-icon>
-            </div>
-            <div class="stat-content">
-              <h3>{{ memoryFlipDisplay.matchedPairsTotal }}</h3>
-              <p>Matched Pairs</p>
+              <h3>{{ overallStats.sessionsPlayed }}</h3>
+              <p>Sessions played</p>
             </div>
           </div>
         </div>

@@ -11,6 +11,10 @@ import { ProgressPage } from '../progress/progress.page';
 import { ConfirmService } from '../../services/confirm.service';
 import { MemoryRecallPersonalSessionService } from '../../services/memory-recall-personal-session.service';
 import { MEMORY_RECALL_QUICK_IMAGE_POOL } from '../../constants/memory-recall-quick-image-pool';
+import {
+  memoryRecallLabelForSrc,
+  normalizeMemoryRecallSrc,
+} from '../../utils/memory-recall-picture-labels.util';
 
 
 // Unsa nga “screen/step” ang active karon (gipadagan sa HTML nga `*ngIf="phase === ..."`)
@@ -58,6 +62,7 @@ export class MemoryRecallChallengePage implements OnDestroy, ViewWillEnter {
   private mode: 'quick' | 'personal' = 'quick';
   /** For personal mode: caregiver-selected image URLs (6–9); study uses 3, recall adds 3 distractors from the rest. */
   private personalSourcePool: string[] | null = null;
+  private personalLabelsBySrc = new Map<string, string>();
 
   get isPersonalMode(): boolean {
     return this.mode === 'personal';
@@ -147,8 +152,11 @@ export class MemoryRecallChallengePage implements OnDestroy, ViewWillEnter {
         return;
       }
       this.personalSourcePool = srcs.length > 9 ? srcs.slice(0, 9) : [...srcs];
+      this.personalLabelsBySrc = this.memoryRecallPersonalSession.getPersonalLabelsBySrc();
+      void this.mergePersonalLabelsFromSavedPictures();
     } else {
       this.personalSourcePool = null;
+      this.personalLabelsBySrc = new Map();
     }
     // Pag-open niini nga game gikan Brain Games (o bisan unsang pag-balik dinhi): always “Ready?” — dili magpadayon sa recall/distraction nga gihuman sa miaging sulod
     this.resetToReadyScreen();
@@ -162,7 +170,10 @@ export class MemoryRecallChallengePage implements OnDestroy, ViewWillEnter {
       return;
     }
 
-    const leave = await this.confirmService.confirmGameLeave();
+    const leave =
+      this.phase === 'result'
+        ? await this.confirmService.confirmGameExitAfterComplete()
+        : await this.confirmService.confirmGameLeave();
     if (leave) this.leaveToMemoryRecallSelection();
   }
 
@@ -529,9 +540,10 @@ export class MemoryRecallChallengePage implements OnDestroy, ViewWillEnter {
       this.studyCards.length > 0 ? Number((recallDurationSeconds / this.studyCards.length).toFixed(1)) : 0;
 
     const toLabel = (asset: string): string => {
+      if (this.isPersonalMode) {
+        return memoryRecallLabelForSrc(asset, this.personalLabelsBySrc);
+      }
       const a = asset || '';
-      if (a.startsWith('data:image')) return 'Personal photo';
-      if (/^https?:\/\//i.test(a) && !a.includes('/assets/memory-recall/')) return 'Personal photo';
       const parts = a.split('/');
       const last = parts[parts.length - 1] || '';
       const base = last.replace(/\.[a-z0-9]+$/i, '');
@@ -547,6 +559,7 @@ export class MemoryRecallChallengePage implements OnDestroy, ViewWillEnter {
       const picked = selectedSet.has(emoji);
       return {
         correctAnswer: toLabel(emoji),
+        imageSrc: emoji,
         selectedAnswer: picked ? 'Selected' : 'Not selected',
         isCorrect: picked,
         durationSeconds: perItemSeconds,
@@ -583,6 +596,32 @@ export class MemoryRecallChallengePage implements OnDestroy, ViewWillEnter {
   // =============================================================================
   // HELPERS (gigamit sa multiple pages)
   // =============================================================================
+  private async mergePersonalLabelsFromSavedPictures(): Promise<void> {
+    if (!this.isPersonalMode) return;
+    try {
+      const remote = await this.firebaseService.getMemoryRecallPicturesOnce();
+      const key = this.firebaseService.memoryRecallPicturesLocalStorageKey();
+      let local: Array<{ label: string; src: string }> = [];
+      try {
+        const raw = localStorage.getItem(key);
+        local = raw ? (JSON.parse(raw) as typeof local) : [];
+      } catch {
+        local = [];
+      }
+      const bySrc = new Map<string, string>();
+      for (const p of [...remote, ...local]) {
+        const label = (p.label || '').trim();
+        const src = (p.src || '').trim();
+        if (!label || !src) continue;
+        bySrc.set(normalizeMemoryRecallSrc(src), label);
+        bySrc.set(src, label);
+      }
+      bySrc.forEach((label, src) => this.personalLabelsBySrc.set(src, label));
+    } catch (e) {
+      console.warn('mergePersonalLabelsFromSavedPictures', e);
+    }
+  }
+
   private shuffle<T>(arr: T[]): T[] {
     // Mix order fairly (random shuffle)
     const a = [...arr]; // ayaw mutate ang original array diretso

@@ -1,0 +1,55 @@
+<div class="edit-audio-section">
+  <label class="form-label">Audio</label>
+  <p class="edit-audio-hint">Optional · up to 60 seconds</p>
+
+  <div class="recording-status" *ngIf="isRecording">
+    <div class="recording-indicator">
+      <span class="pulse-dot" aria-hidden="true"></span>
+      <span class="recording-text">Recording…</span>
+      <span class="timer-text">{{ recordingTime }}</span>
+    </div>
+    <p class="recording-limit-hint" *ngIf="recordingApproachingLimit">Almost at 60 seconds</p>
+  </div>
+
+  <div class="edit-audio-preview" *ngIf="hasAudio && !isRecording">
+    <button
+      type="button"
+      class="edit-audio-preview__play"
+      (click)="playAudio()"
+      [attr.aria-label]="isPlayingPreview ? 'Pause' : 'Play'">
+      <ion-icon [name]="isPlayingPreview ? 'pause' : 'play'"></ion-icon>
+    </button>
+    <span class="edit-audio-preview__time">
+      {{ formatTime(previewCurrentTime) }} / {{ formatTime(duration) }}
+    </span>
+    <button type="button" class="edit-audio-preview__remove" (click)="removeAudio()" aria-label="Remove audio">
+      <ion-icon name="trash-outline"></ion-icon>
+    </button>
+  </div>
+
+  <div class="edit-audio-actions">
+    <ion-button
+      expand="block"
+      fill="outline"
+      type="button"
+      class="edit-audio-btn"
+      [class.recording]="isRecording"
+      (click)="recordAudio()">
+      <ion-icon slot="start" [name]="isRecording ? 'stop' : 'mic'"></ion-icon>
+      {{ isRecording ? 'Stop' : hasAudio ? 'Re-record' : 'Record' }}
+    </ion-button>
+
+    <ion-button
+      expand="block"
+      fill="outline"
+      type="button"
+      class="edit-audio-btn"
+      (click)="uploadAudio()"
+      *ngIf="!isRecording"
+      [disabled]="audioUploading">
+      <ion-spinner *ngIf="audioUploading" name="crescent" slot="start"></ion-spinner>
+      <ion-icon *ngIf="!audioUploading" slot="start" name="musical-notes"></ion-icon>
+      {{ audioUploading ? 'Processing…' : 'Upload Audio' }}
+    </ion-button>
+  </div>
+</div>

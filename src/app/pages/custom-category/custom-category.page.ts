@@ -9,6 +9,7 @@ import {
   applyFlashcardAudioElementSrc,
   resolveFlashcardAudioUrl,
   revokeFlashcardAudioBlobUrl,
+  wireFlashcardAudioPlayback,
 } from '../../utils/flashcard-audio.util';
 import {
   readPatientCategoriesFromStorage,
@@ -16,6 +17,9 @@ import {
   writePatientCategoriesToStorage,
 } from '../../utils/patient-categories.util';
 import { getDuplicateFlashcardLabelToast } from '../../utils/flashcard-label-validation.util';
+import { syncFlashcardAudioCacheAfterEdit } from '../../utils/flashcard-audio-cache';
+import { isFlashcardEditAudioChanged } from '../../utils/flashcard-edit-audio.util';
+import { saveCustomCategoryFlashcardEdit } from '../../utils/flashcard-page-edit.util';
 
 type UUID = string;
 
@@ -82,6 +86,7 @@ export class CustomCategoryPage implements OnInit, OnDestroy {
   private rafId: number | null = null;
   private resolvedAudioUrl: string | null = null;
   private buildPlayerSeq = 0;
+  private playbackUnwire: (() => void) | null = null;
 
   skipCount = 0;
   skippedCardIds: string[] = [];
@@ -92,6 +97,12 @@ export class CustomCategoryPage implements OnInit, OnDestroy {
   showCardMenu = false;
   editCardLabel = '';
   editCardImage = '';
+  editCardAudio: string | null = null;
+  editCardAudioDuration = 0;
+
+  stopAudioForEditPreview = (): void => {
+    this.stopAudio();
+  };
 
   get canSaveCardEdit(): boolean {
     if (!this.currentCard?.id) return false;
@@ -99,21 +110,27 @@ export class CustomCategoryPage implements OnInit, OnDestroy {
     const prevLabel = (this.currentCard.label || '').trim();
     const nextImg = (this.editCardImage || '').trim();
     const prevImg = (this.currentCard.image || '').trim();
-    return !!nextLabel && (nextLabel !== prevLabel || nextImg !== prevImg);
+    const audioChanged = isFlashcardEditAudioChanged(
+      this.currentCard,
+      this.editCardAudio,
+      this.editCardAudioDuration
+    );
+    return (
+      !!nextLabel &&
+      (nextLabel !== prevLabel || nextImg !== prevImg || audioChanged)
+    );
   }
 
   private modeListener = (e: any) => {
     this.isPatientMode = !!e?.detail;
   };
 
-  private onFlashcardUpdated = (e: any) => {
-    
-    this.loadDisplayCards();
+  private onFlashcardUpdated = () => {
+    void this.loadDisplayCards(this.currentCard?.id);
   };
 
-  private onFlashcardAdded = (e: any) => {
-    
-    this.loadDisplayCards();
+  private onFlashcardAdded = () => {
+    void this.loadDisplayCards(this.currentCard?.id);
   };
 
   constructor(
@@ -189,7 +206,8 @@ export class CustomCategoryPage implements OnInit, OnDestroy {
     return `${CARDS_PREFIX}${this.id}`;
   }
 
-  private async loadDisplayCards() {
+  private async loadDisplayCards(preserveCardId?: string | null) {
+    const focusId = preserveCardId ?? this.currentCard?.id ?? null;
     // Try loading from Firebase first (synced across devices)
     try {
       const firebaseCards = await this.firebaseService.getCustomCategoryCards(this.id);
@@ -243,7 +261,12 @@ export class CustomCategoryPage implements OnInit, OnDestroy {
     })));
 
     if (this.displayCards.length > 0) {
-      this.setCard(0);
+      if (focusId) {
+        const idx = this.displayCards.findIndex((c) => c.id === focusId);
+        this.setCard(idx >= 0 ? idx : 0);
+      } else {
+        this.setCard(0);
+      }
     } else {
       this.currentCard = null;
       this.stopAudio();
@@ -467,38 +490,39 @@ export class CustomCategoryPage implements OnInit, OnDestroy {
       this.duration = storedDuration;
     }
 
-    const applyMetaDuration = () => {
-      const metaDur = Number(this.currentAudio?.duration || 0);
-      if (isFinite(metaDur) && metaDur > 0) {
-        this.duration = metaDur;
+    this.playbackUnwire?.();
+    this.playbackUnwire = wireFlashcardAudioPlayback(this.currentAudio, {
+      storedDuration,
+      cardId,
+      onReady: () => {
+        this.audioReady = true;
         this.cdr.markForCheck();
-      }
-    };
+      },
+      onDuration: () => {
+        const metaDur = Number(this.currentAudio?.duration || 0);
+        if (isFinite(metaDur) && metaDur > 0) {
+          this.duration = metaDur;
+          this.cdr.markForCheck();
+        }
+      },
+      onError: () => {
+        this.audioReady = false;
+        this.isPlaying = false;
+        this.stopRaf();
+        this.cdr.markForCheck();
+      },
+      onTimeUpdate: (t) => {
+        if (Math.abs(t - this.currentTime) >= 0.1) {
+          this.currentTime = t;
+          this.cdr.markForCheck();
+        }
+      },
+      onEnded: () => {
+        this.isPlaying = false;
+        this.stopRaf();
+      },
+    });
 
-    this.currentAudio.addEventListener('loadedmetadata', applyMetaDuration);
-    this.currentAudio.addEventListener('durationchange', applyMetaDuration);
-    this.currentAudio.addEventListener('canplay', () => {
-      this.audioReady = true;
-      applyMetaDuration();
-      this.cdr.markForCheck();
-    });
-    this.currentAudio.addEventListener('timeupdate', () => {
-      const newTime = Math.round((this.currentAudio?.currentTime || 0) * 100) / 100;
-      if (Math.abs(newTime - this.currentTime) >= 0.1) {
-        this.currentTime = newTime;
-        this.cdr.markForCheck();
-      }
-    });
-    this.currentAudio.addEventListener('ended', () => {
-      this.isPlaying = false;
-      this.stopRaf();
-    });
-    this.currentAudio.addEventListener('error', () => {
-      this.audioReady = false;
-      this.isPlaying = false;
-      this.stopRaf();
-      this.cdr.markForCheck();
-    });
     try {
       this.currentAudio.load();
     } catch {}
@@ -567,6 +591,8 @@ export class CustomCategoryPage implements OnInit, OnDestroy {
 
   stopAudio(invalidatePending = true) {
     if (invalidatePending) this.buildPlayerSeq++;
+    this.playbackUnwire?.();
+    this.playbackUnwire = null;
     this.stopRaf();
     if (this.currentAudio) {
       try { this.currentAudio.pause(); } catch {}
@@ -621,6 +647,8 @@ export class CustomCategoryPage implements OnInit, OnDestroy {
     if (!this.currentCard) return;
     this.editCardLabel = this.currentCard.label || '';
     this.editCardImage = this.currentCard.image || '';
+    this.editCardAudio = this.currentCard.audio || this.currentCard.audioPath || null;
+    this.editCardAudioDuration = Number(this.currentCard.duration || 0);
     this.closeImageModal();
     this.showEditModal = true;
   }
@@ -629,6 +657,8 @@ export class CustomCategoryPage implements OnInit, OnDestroy {
     this.showEditModal = false;
     this.editCardLabel = '';
     this.editCardImage = '';
+    this.editCardAudio = null;
+    this.editCardAudioDuration = 0;
   }
 
   async saveCardEdit() {
@@ -659,34 +689,73 @@ export class CustomCategoryPage implements OnInit, OnDestroy {
     });
     if (!ok) return;
 
+    const cardId = this.currentCard.id;
+    const audioSourceForCache = this.editCardAudio;
+    const audioEdit = isFlashcardEditAudioChanged(
+      this.currentCard,
+      this.editCardAudio,
+      this.editCardAudioDuration
+    )
+      ? { source: this.editCardAudio, duration: this.editCardAudioDuration }
+      : undefined;
+
     try {
       await withSavingSpinner(this.loadingCtrl, async () => {
-        await this.firebaseService.updateStructuredFlashcard(
-          this.currentCard!.id,
-          'custom-category',
-          {
-            label,
-            src: this.editCardImage,
-          }
+        const saved = await saveCustomCategoryFlashcardEdit(
+          this.firebaseService,
+          cardId,
+          label,
+          this.editCardImage,
+          audioEdit
         );
 
         const raw = this.getRawCards();
-        const cardIndex = raw.findIndex(c => c.id === this.currentCard!.id);
+        const cardIndex = raw.findIndex((c) => c.id === cardId);
         if (cardIndex >= 0) {
           raw[cardIndex].label = label;
-          raw[cardIndex].src = this.editCardImage;
+          raw[cardIndex].src = saved.src;
+          if (audioEdit) {
+            raw[cardIndex].audio = saved.audio;
+            raw[cardIndex].audioPath = saved.audioPath;
+            raw[cardIndex].duration = saved.duration;
+          }
           this.saveRawCards(raw);
         }
 
         this.currentCard!.label = label;
-        this.currentCard!.image = this.editCardImage;
+        this.currentCard!.image = saved.src;
+        if (audioEdit) {
+          this.currentCard!.audio = saved.audio;
+          this.currentCard!.audioPath = saved.audioPath;
+          this.currentCard!.duration = saved.duration;
+        }
 
-        await this.loadDisplayCards();
+        if (audioEdit) {
+          await syncFlashcardAudioCacheAfterEdit(cardId, audioSourceForCache);
+        }
+
+        await this.loadDisplayCards(cardId);
         this.closeEditModal();
 
-        window.dispatchEvent(new CustomEvent('flashcard-updated', {
-          detail: { cardId: this.currentCard!.id, category: this.id },
-        }));
+        window.dispatchEvent(
+          new CustomEvent('flashcard-updated', {
+            detail: {
+              cardId,
+              category: this.id,
+              updates: {
+                label,
+                src: saved.src,
+                ...(audioEdit
+                  ? {
+                      audio: saved.audio,
+                      audioPath: saved.audioPath,
+                      duration: saved.duration,
+                    }
+                  : {}),
+              },
+            },
+          })
+        );
       });
       await this.confirmService.notify('Memory was updated.', 'Saved');
     } catch (err) {

@@ -173,6 +173,19 @@ ion-content :where(.cute-card, .app-card, .action-text, .header-text, .welcome-t
   box-shadow: none !important;
   border: var(--app-modal-outline, 1.5px solid rgba(var(--app-primary-rgb), 0.38)) !important;
   max-width: min(var(--app-modal-sheet-max-width, 400px), calc(100vw - 32px)) !important;
+  overflow: hidden !important;
+  max-height: calc(100dvh - 40px) !important;
+  align-items: stretch !important;
+}
+
+.edit-overlay app-flashcard-edit-photo-section .edit-image-section {
+  margin-bottom: 12px;
+}
+
+.edit-overlay app-flashcard-edit-photo-section .image-preview {
+  width: 100px;
+  height: 100px;
+  margin-bottom: 8px;
 }
 
 .picker-overlay .picker-close,

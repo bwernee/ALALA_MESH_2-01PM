@@ -109,6 +109,8 @@ export class MemoryRecallChallengePage implements OnDestroy, ViewWillEnter {
   score = 0; // pila ka sakto nga napili
   falseSelections = 0; // pila ka sayop nga napili (gikan sa selected set)
   isPerfectRun = false; // true kung 100% (lahi ang message sa HTML)
+  /** Recall-phase duration shown on the result screen (seconds). */
+  resultRecallTimeSeconds = 0;
 
   // Result helpers (so user can learn correct answers)
   correctAnswerCards: string[] = [];
@@ -487,10 +489,10 @@ export class MemoryRecallChallengePage implements OnDestroy, ViewWillEnter {
 
     window.setTimeout(() => {
       // Human og gamay nga delay para makita ang encouragement una
+      const sessionData = this.buildSessionData();
+      this.resultRecallTimeSeconds = Number(sessionData.totalTimeSeconds ?? sessionData.totalTime ?? 0);
       this.phase = 'result';
       this.isBusy = false;
-      // Build session data, then save to Firebase for progress tracking.
-      const sessionData = this.buildSessionData();
       void ProgressPage.saveGameSession(this.firebaseService, sessionData as any).catch(() => {});
     }, 900);
   }

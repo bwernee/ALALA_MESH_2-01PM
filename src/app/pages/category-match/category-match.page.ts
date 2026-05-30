@@ -455,11 +455,9 @@ export class CategoryMatchPage implements OnInit, OnDestroy {
     this.questionStartTime = 0;
     this.recordedThisQuestion = false;
     this.endingGame = false;
-    this.showIntro = false;
+    this.showIntro = true;
     this.introScheduleGen++;
-
-    this.buildSessionDeck();
-    this.startNewQuestion();
+    this.scheduleHowToPlayIntro();
   }
 
   private scheduleHowToPlayIntro(): void {

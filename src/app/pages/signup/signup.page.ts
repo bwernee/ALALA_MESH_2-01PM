@@ -6,6 +6,7 @@ import {
   clearAccountSessionLocalState,
   notifyAccountSessionChanged,
 } from '../../utils/account-session.util';
+import { normalizePhilippineMobile11 } from '../../utils/philippine-phone.util';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -89,9 +90,9 @@ export class SignupPage implements ViewWillEnter {
       return;
     }
 
-    const phoneDigitsOnly = phoneNumber.replace(/\D/g, '');
-    if (phoneDigitsOnly.length < 10) {
-      alert('Please enter a valid contact number (at least 10 digits)');
+    const phoneCanonical = normalizePhilippineMobile11(phoneNumber);
+    if (!phoneCanonical) {
+      alert('Please enter a valid 11-digit mobile number.');
       return;
     }
 
@@ -113,7 +114,7 @@ export class SignupPage implements ViewWillEnter {
         email,
         password,
         displayName,
-        phoneNumber,
+        phoneCanonical,
         {
           firstName,
           lastName
@@ -128,7 +129,7 @@ export class SignupPage implements ViewWillEnter {
         lastName,
         name: displayName,
         email,
-        phoneNumber,
+        phoneNumber: phoneCanonical,
         createdAt: new Date().toISOString()
       };
 
@@ -150,12 +151,19 @@ export class SignupPage implements ViewWillEnter {
       const code = error?.code || '';
       if (code === 'auth/email-already-in-use') {
         alert('This email is already registered. Please log in.');
+      } else if (error?.message?.includes('already registered')) {
+        alert(error.message);
       } else if (code === 'auth/weak-password') {
         alert('Password is too weak. Please use a stronger password.');
       } else if (code === 'auth/invalid-email') {
         alert('Invalid email format. Please try again.');
-      } else if (error?.message?.includes('Missing or insufficient permissions')) {
-        alert('Permission denied. Firestore rules may not be configured correctly. Please contact support.');
+      } else if (
+        error?.message?.includes('Missing or insufficient permissions') ||
+        error?.code === 'permission-denied'
+      ) {
+        alert(
+          'We could not finish creating your account. Please try again. If this continues, update the app or contact support.'
+        );
       } else {
         alert(error.message || 'Signup failed. Please try again.');
       }

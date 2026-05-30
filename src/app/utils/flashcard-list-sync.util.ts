@@ -1,3 +1,5 @@
+import { normalizeFilesystemAudioKey } from './flashcard-audio.util';
+
 /** Normalized flashcard row used by People / Objects / Places pages. */
 export interface FlashcardListRow {
   id?: string;
@@ -18,11 +20,13 @@ export function flashcardDisplayImage(card: FlashcardListRow | null | undefined)
 }
 
 export function mapFirestoreFlashcardRow(c: Record<string, unknown>): FlashcardListRow {
-  const audioPath =
-    typeof c['audioPath'] === 'string' && (c['audioPath'] as string).trim()
-      ? (c['audioPath'] as string).trim()
-      : undefined;
   const audioRaw = typeof c['audio'] === 'string' ? (c['audio'] as string).trim() : '';
+  const audioPath =
+    normalizeFilesystemAudioKey(
+      typeof c['audioPath'] === 'string' ? (c['audioPath'] as string) : ''
+    ) ||
+    normalizeFilesystemAudioKey(audioRaw) ||
+    undefined;
   const audio =
     audioRaw && !/^(data:|blob:)/i.test(audioRaw) ? audioRaw : audioPath ? undefined : audioRaw || undefined;
   const imgRaw = String(c['src'] || c['image'] || '').trim();
@@ -54,15 +58,31 @@ export function mergeFlashcardLists(
     const incomingImg = flashcardDisplayImage(row);
     const prevImg = flashcardDisplayImage(prev);
     const image = incomingImg || prevImg || undefined;
-    const audio = row.audio || prev?.audio;
-    const audioPath = row.audioPath || prev?.audioPath;
+    const incomingHasAudio = !!(row.audioPath || row.audio);
+    const prevHasAudio = !!(prev?.audioPath || prev?.audio);
+    const prevDur = Number(prev?.duration ?? 0);
+    const incomingDur = Number(row.duration ?? 0);
+    // Keep fresher local audio when Firestore snapshot lags behind a just-saved edit.
+    const keepPrevAudio =
+      prevHasAudio && (!incomingHasAudio || prevDur > incomingDur + 0.25);
+    const audio = keepPrevAudio
+      ? prev?.audio
+      : incomingHasAudio
+        ? row.audio || prev?.audio
+        : prev?.audio;
+    const audioPath = keepPrevAudio
+      ? prev?.audioPath
+      : incomingHasAudio
+        ? row.audioPath || prev?.audioPath
+        : prev?.audioPath;
+    const duration = keepPrevAudio ? prevDur : row.duration ?? prev?.duration ?? 0;
     out.push({
       ...prev,
       ...row,
       image,
       audio,
       audioPath,
-      duration: row.duration ?? prev?.duration ?? 0,
+      duration,
       label: row.label || prev?.label,
     });
   }
@@ -70,6 +90,74 @@ export function mergeFlashcardLists(
     if (p.id && !seen.has(p.id)) out.push(p);
   }
   return out;
+}
+
+/** Apply `{ cardId, updates }` from flashcard-updated / Firebase (keeps list order). */
+export function patchFlashcardFromUpdateEvent(
+  list: FlashcardListRow[],
+  cardId: string,
+  updates: Record<string, unknown>
+): FlashcardListRow[] {
+  const idx = list.findIndex((c) => c.id === cardId);
+  if (idx < 0) return list;
+  const next = [...list];
+  const row = { ...next[idx] };
+  if (typeof updates['label'] === 'string') {
+    row.label = (updates['label'] as string).trim();
+  }
+  if (typeof updates['src'] === 'string') {
+    row.image = (updates['src'] as string).trim() || undefined;
+  }
+  if (updates['audio'] !== undefined) {
+    const audio = updates['audio'];
+    row.audio =
+      typeof audio === 'string' && audio.trim() && !/^(data:|blob:)/i.test(audio.trim())
+        ? audio.trim()
+        : undefined;
+  }
+  if (updates['audioPath'] !== undefined) {
+    const audioPath = updates['audioPath'];
+    row.audioPath = typeof audioPath === 'string' && audioPath.trim() ? audioPath.trim() : undefined;
+  }
+  if (updates['duration'] !== undefined) {
+    row.duration = Number(updates['duration'] || 0);
+  }
+  next[idx] = row;
+  return next;
+}
+
+export type FlashcardWindowEventDetail = {
+  cardId?: string;
+  category?: string;
+  updates?: Record<string, unknown>;
+  card?: {
+    id?: string;
+    label?: string;
+    image?: string | null;
+    src?: string | null;
+    audio?: string | null;
+    audioPath?: string | null;
+    duration?: number;
+  };
+};
+
+/** Merge add/update window event; returns list and id to keep selected. */
+export function applyFlashcardWindowEvent(
+  cards: FlashcardListRow[],
+  detail: FlashcardWindowEventDetail | null | undefined,
+  preserveCardId?: string | null
+): { list: FlashcardListRow[]; focusId: string | null } {
+  const focusId = detail?.card?.id ?? detail?.cardId ?? preserveCardId ?? null;
+
+  if (detail?.cardId && detail?.updates) {
+    return {
+      list: patchFlashcardFromUpdateEvent(cards, detail.cardId, detail.updates),
+      focusId: detail.cardId,
+    };
+  }
+
+  const list = upsertFlashcardFromEvent(cards, detail);
+  return { list, focusId };
 }
 
 /** Apply add/update event payload immediately so UI does not wait for Firestore round-trip. */

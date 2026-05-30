@@ -160,7 +160,18 @@ export function buildGameCategoryStatsRows(sessions: any[]): any[] {
       correctResponses: 0,
       totalItems: 0,
     },
-    { name: 'Memory Flip', icon: '', accuracy: 0, cardsPlayed: 0, avgTime: 0, matchedPairsTotal: 0, wrongAttemptsTotal: 0, totalFlipTimeSeconds: 0 },
+    {
+      name: 'Memory Flip',
+      icon: '',
+      accuracy: 0,
+      cardsPlayed: 0,
+      avgTime: 0,
+      matchedPairsTotal: 0,
+      wrongAttemptsTotal: 0,
+      totalMovesTotal: 0,
+      flipRoundsPlayed: 0,
+      totalFlipTimeSeconds: 0,
+    },
   ];
 
   const byName = (name: string) => rows.find((c) => c.name === name)!;
@@ -309,20 +320,26 @@ export function buildGameCategoryStatsRows(sessions: any[]): any[] {
     flipRow.avgTime = 0;
     flipRow.matchedPairsTotal = 0;
     flipRow.wrongAttemptsTotal = 0;
+    flipRow.totalMovesTotal = 0;
+    flipRow.flipRoundsPlayed = 0;
     flipRow.totalFlipTimeSeconds = 0;
   } else {
     let mpSum = 0;
     let waSum = 0;
+    let movesSum = 0;
     let tSum = 0;
     memoryFlipSessions.forEach((s) => {
       const mp = s.matchedPairs ?? s.correctAnswers ?? 0;
       mpSum += mp;
       waSum += s.wrongAttempts ?? 0;
+      movesSum += s.totalMoves ?? 0;
       tSum += s.totalTime || 0;
     });
     flipRow.matchedPairsTotal = mpSum;
     flipRow.wrongAttemptsTotal = waSum;
+    flipRow.totalMovesTotal = movesSum;
     flipRow.totalFlipTimeSeconds = tSum;
+    flipRow.flipRoundsPlayed = memoryFlipSessions.length;
     flipRow.accuracy = 0;
     flipRow.cardsPlayed = 0;
     flipRow.avgTime = mpSum > 0 ? Number((tSum / mpSum).toFixed(2)) : 0;

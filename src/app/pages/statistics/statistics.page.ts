@@ -1065,6 +1065,30 @@ export class StatisticsPage implements OnInit {
       return;
     }
 
+    if (this.selectedGameTab === 'silhouettes') {
+      let itemsAnswered = 0;
+      let totalCorrect = 0;
+      let totalTime = 0;
+      for (const session of tabSessions) {
+        const items = Array.isArray(session?.items) ? session.items : [];
+        itemsAnswered += items.length > 0 ? items.length : session.totalQuestions || 0;
+        totalCorrect += session.correctAnswers || 0;
+        totalTime += session.totalTime || 0;
+      }
+      const cardsMistaken = Math.max(0, itemsAnswered - totalCorrect);
+      this.overallStats = {
+        accuracy: itemsAnswered > 0 ? Math.round((totalCorrect / itemsAnswered) * 100) : 0,
+        avgTimePerCard: itemsAnswered > 0 ? Number((totalTime / itemsAnswered).toFixed(1)) : 0,
+        totalCards: itemsAnswered,
+        cardsMistaken,
+        totalPracticeSeconds: Math.round(totalTime),
+        sessionsPlayed: tabSessions.length,
+        recordCorrect: totalCorrect,
+        recordTotal: itemsAnswered,
+      };
+      return;
+    }
+
     let totalQuestions = 0;
     let totalCorrect = 0;
     let totalTime = 0;

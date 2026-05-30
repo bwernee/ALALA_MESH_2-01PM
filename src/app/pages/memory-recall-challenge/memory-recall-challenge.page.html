@@ -100,6 +100,21 @@
       <div class="panel__result-inner">
         <h2 class="panel-title">{{ isPerfectRun ? 'Nice job! You remembered it well 💙' : 'Well done for trying 😊' }}</h2>
 
+        <div class="result-stats">
+          <div class="result-stats__row">
+            <span>Correct</span>
+            <strong>{{ score }} / {{ studyCards.length }}</strong>
+          </div>
+          <div class="result-stats__row">
+            <span>False selections</span>
+            <strong>{{ falseSelections }}</strong>
+          </div>
+          <div class="result-stats__row">
+            <span>Total time</span>
+            <strong>{{ resultRecallTimeSeconds }}s</strong>
+          </div>
+        </div>
+
         <div class="result-review" *ngIf="isPerfectRun">
           <p class="instruction result-review__label"><strong>Correct answers:</strong></p>
           <div class="grid grid-study result-grid">

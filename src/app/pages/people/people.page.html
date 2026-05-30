@@ -179,15 +179,26 @@
       <h3 class="edit-title">Edit Person</h3>
       
       <app-flashcard-edit-photo-section [(imageUrl)]="editCardImage"></app-flashcard-edit-photo-section>
-      
+
       <div class="edit-form">
         <label class="form-label">Name</label>
-        <input 
-          type="text" 
-          class="edit-input" 
-          [(ngModel)]="editCardLabel" 
+        <input
+          type="text"
+          class="edit-input"
+          [(ngModel)]="editCardLabel"
           placeholder="Enter name" />
       </div>
+
+      <app-flashcard-edit-audio-section
+        [(audio)]="editCardAudio"
+        [(duration)]="editCardAudioDuration"
+        [cardId]="currentCard?.id ?? null"
+        [storedAudioPath]="currentCard?.audioPath ?? null"
+        [active]="showEditModal"
+        [beforePlay]="stopAudioForEditPreview">
+      </app-flashcard-edit-audio-section>
+      
+
       
       <div class="modal-buttons alala-modal-actions edit-card__actions">
         <button type="button" class="back-button" (click)="closeEditModal()">CANCEL</button>

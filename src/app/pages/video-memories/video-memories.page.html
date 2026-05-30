@@ -266,11 +266,11 @@
           placeholder="Video title (optional)"
           autocomplete="off" />
       </div>
-      <div class="modal-buttons upload-title-actions upload-title-actions--end">
+      <div class="modal-buttons alala-modal-actions upload-title-actions">
+        <button type="button" class="back-button" (click)="cancelUploadTitle()" [disabled]="uploadInProgress">Cancel</button>
         <button type="button" class="save-button" (click)="confirmUploadWithTitle()" [disabled]="uploadInProgress">
           Save
         </button>
-        <button type="button" class="back-button" (click)="cancelUploadTitle()" [disabled]="uploadInProgress">Cancel</button>
       </div>
     </div>
   </div>

@@ -1759,6 +1759,11 @@ $dash-icon: #5c5c5c;
   margin: 0;
 }
 
+.notification-status--pending {
+  color: #2563eb;
+  font-weight: 600;
+}
+
 .notification-status--approved {
   color: #16a34a;
   font-weight: 600;
@@ -1791,20 +1796,16 @@ $dash-icon: #5c5c5c;
   flex-wrap: nowrap;
 }
 
-.notification-modal-card__actions--cancel {
-  display: flex;
-  justify-content: flex-end;
-  grid-template-columns: none;
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(var(--app-primary-rgb), 0.1);
+.notification-modal-card__actions--single {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
 
-  ion-button {
-    flex: 0 0 auto;
-    width: auto;
-    max-width: calc(50% - 4px);
-    margin-left: auto;
-  }
+.notification-modal-card__actions--cancel {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
 }
 
 .notification-modal-card__actions ion-button,

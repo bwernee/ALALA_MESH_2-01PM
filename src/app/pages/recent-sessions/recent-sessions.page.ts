@@ -8,6 +8,7 @@ import {
   buildMemoryRecallLabelMapFromRows,
   isMemoryRecallSession,
   loadMemoryRecallPicturesFromLocalStorage,
+  memoryRecallFalseSelections,
   memoryRecallListMeta,
   memoryRecallSessionItemDisplayLabel,
   memoryRecallStudyItemBadge,
@@ -119,6 +120,10 @@ export class RecentSessionsPage implements OnInit {
 
   memoryRecallListMeta(session: any): string {
     return memoryRecallListMeta(session, (s) => this.formatSeconds(s, 0));
+  }
+
+  memoryRecallFalseSelections(session: any): number {
+    return memoryRecallFalseSelections(session);
   }
 
   memoryRecallStudyItemBadge(item: any): string {

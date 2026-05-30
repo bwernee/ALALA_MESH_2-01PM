@@ -29,17 +29,22 @@
         </div>
 
         <div class="category-stats category-stats--flip" *ngIf="category.name === 'Memory Flip'">
+          <div class="stat-row stat-row--record">
+            <span>Pairs matched:</span>
+            <span class="stat-value">{{ category.matchedPairsTotal ?? 0 }} / {{ (category.flipRoundsPlayed ?? 0) * 4 }}</span>
+          </div>
+          <p class="record-hint">4 pairs per round</p>
           <div class="stat-row">
-            <span>Matched Pairs:</span>
-            <span class="stat-value">{{ category.matchedPairsTotal ?? 0 }}</span>
+            <span>Total moves:</span>
+            <span class="stat-value">{{ category.totalMovesTotal ?? 0 }}</span>
           </div>
           <div class="stat-row">
-            <span>Wrong Attempts:</span>
+            <span>Total time:</span>
+            <span class="stat-value">{{ formatSeconds(category.totalFlipTimeSeconds ?? 0, 1) }}</span>
+          </div>
+          <div class="stat-row">
+            <span>Wrong attempts:</span>
             <span class="stat-value">{{ category.wrongAttemptsTotal ?? 0 }}</span>
-          </div>
-          <div class="stat-row">
-            <span>Avg Time/Pair:</span>
-            <span class="stat-value">{{ formatSeconds(category.avgTime ?? 0, 1) }}</span>
           </div>
         </div>
 

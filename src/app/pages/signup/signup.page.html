@@ -130,9 +130,11 @@
               <ion-input
                 type="tel"
                 inputmode="tel"
-                placeholder="Contact number"
+                placeholder="Number"
                 [(ngModel)]="phoneNumber"
                 name="phoneNumber"
+                inputmode="numeric"
+                maxlength="11"
                 autocomplete="off">
               </ion-input>
             </ion-item>

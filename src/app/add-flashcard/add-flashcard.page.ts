@@ -176,6 +176,9 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
         } else {
           this.loadExistingCardData();
         }
+      } else {
+        this.isEditMode = false;
+        this.editCardId = null;
       }
     } else if (this.memoryRecallEditPictureId) {
       this.isEditMode = true;
@@ -184,20 +187,14 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
   }
 
   ionViewWillEnter(): void {
-    if (this.isMemoryRecallPictureMode) return;
-    // Defensive reset for consecutive uploads (Ionic can reuse this page instance).
-    // Only reset when creating a new card (not edit mode).
-    if (!this.isEditMode) {
-      this.name = '';
-      this.image = null;
-      this.pendingImage = null;
-      this.isImageConfirmOpen = false;
-      this.audio = null;
-      this.audioDuration = 0;
-      this.currentTime = 0;
-      this.isPlaying = false;
-      this.isSaving = false;
+    if (this.isMemoryRecallPictureMode) {
+      const picId = this.route.snapshot.queryParamMap.get('editPictureId');
+      this.isEditMode = !!picId;
+      this.memoryRecallEditPictureId = picId;
+      return;
     }
+    this.syncFlashcardModeFromRoute();
+
     const qpId = this.route.snapshot.queryParamMap.get('defaultCategoryId') || undefined;
     const qpBuiltin = this.route.snapshot.queryParamMap.get('defaultCategory') || undefined;
     if (!qpId && !qpBuiltin) {
@@ -214,6 +211,51 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
       qpId,
       qpBuiltin
     );
+  }
+
+  /**
+   * Ionic often reuses this page. Re-sync create vs edit from the URL every time we enter,
+   * so a prior edit session does not keep isEditMode true on "Add flashcard".
+   */
+  private syncFlashcardModeFromRoute(): void {
+    const qp = this.route.snapshot.queryParamMap;
+    const qpEditCardId = qp.get('editCardId');
+    const qpEditLabel = qp.get('editLabel') || '';
+    const qpEditImage = qp.get('editImage');
+    const qpEditAudio = qp.get('editAudio');
+    const qpEditDuration = qp.get('editDuration');
+
+    const editing = !!(qpEditCardId || qpEditLabel);
+    this.isEditMode = editing;
+    this.editCardId = qpEditCardId || null;
+
+    if (editing) {
+      if (qpEditLabel) {
+        this.name = qpEditLabel;
+      }
+      if (qpEditImage || qpEditAudio) {
+        this.image = qpEditImage || null;
+        this.audio = qpEditAudio || null;
+        this.audioDuration = qpEditDuration ? Number(qpEditDuration) : 0;
+      } else if (this.editCardId) {
+        void this.loadExistingCardData();
+      }
+      return;
+    }
+
+    this.resetCreateFormFields();
+  }
+
+  private resetCreateFormFields(): void {
+    this.name = '';
+    this.image = null;
+    this.pendingImage = null;
+    this.isImageConfirmOpen = false;
+    this.audio = null;
+    this.audioDuration = 0;
+    this.currentTime = 0;
+    this.isPlaying = false;
+    this.isSaving = false;
   }
 
   private async bootstrapCategoriesAndDefaults(
@@ -1724,7 +1766,7 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
 
       const ok = await this.presentFlashcardSavedModal();
       if (ok) {
-        await this.navigateBack();
+        await this.navigateToFlashcardDisplay();
       }
     } catch (error) {
       console.error('Save memory recall picture error:', error);
@@ -1875,9 +1917,10 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
       this.dispatchFlashcardEvent(cardId, imageSrc, audioSrc, audioPath);
 
       const ok = await this.presentFlashcardSavedModal();
-      if (ok) {
-        await this.navigateBack(cardId);
+      if (!ok) {
+        return;
       }
+      await this.navigateToFlashcardDisplay(cardId);
 
     } catch (error) {
       console.error(' Save flashcard error:', error);
@@ -1955,7 +1998,7 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
       const res = await modal.onDidDismiss();
       return res.role === 'confirm';
     } catch {
-      return true;
+      return false;
     }
   }
 
@@ -2049,7 +2092,8 @@ export class AddFlashcardPage implements OnInit, ViewWillEnter {
     }
   }
 
-  private async navigateBack(focusCardId?: string | null): Promise<void> {
+  /** After save, open the category display with the new/updated card in view. */
+  private async navigateToFlashcardDisplay(focusCardId?: string | null): Promise<void> {
     try {
       // Avoid double-navigation: only dismiss if this page is truly presented as a modal.
       // Otherwise, navigate via the router only.

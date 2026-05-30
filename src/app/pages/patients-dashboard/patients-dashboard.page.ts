@@ -42,6 +42,8 @@ interface Patient {
   gender?: string;
   dateOfBirth?: string;
   createdAt?: string | number;
+  /** When shared access was granted (invite accept / request approve). Used for All sort. */
+  accessGrantedAt?: string | number;
   /** Caregiver UID who owns this patient in Firestore (required for trusted family). */
   ownerCaregiverId?: string;
 }
@@ -137,6 +139,8 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
   genderFilter: 'all' | 'Male' | 'Female' = 'all';
   /** All | patients you created | patients you access via invite or join code. */
   patientScopeFilter: 'all' | 'mine' | 'other' = 'all';
+  /** `recent` = sort by last opened; `default` = sort by newest created. */
+  patientSortFilter: 'default' | 'recent' = 'default';
   showGenderFilters = false;
   private accountProfileListener?: () => void;
   private accountSessionListener?: () => void;
@@ -1284,14 +1288,20 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
         return;
       }
       await this.firebaseService.submitPatientAccessRequestByJoinCode(raw);
-      await this.appToast.show('Request sent successfully');
-      await this.refreshNotificationsAfterChange();
-      this.closeRequestAccessModal();
+      this.showRequestAccessModal = false;
+      this.familyJoinCodeInput = '';
+      this.isSubmittingJoinCode = false;
+      this.cdr.markForCheck();
+      void this.appToast.show('Request sent successfully');
+      void this.refreshNotificationsAfterChange();
     } catch (e: any) {
       await this.confirmService.notify(e?.message || 'Could not send request.', 'Error');
     } finally {
-      this.familyJoinCodeInput = '';
-      this.isSubmittingJoinCode = false;
+      if (this.isSubmittingJoinCode) {
+        this.familyJoinCodeInput = '';
+        this.isSubmittingJoinCode = false;
+        this.cdr.markForCheck();
+      }
     }
   }
 
@@ -1577,7 +1587,7 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
   }
 
   private setPatients(patients: Patient[]) {
-    this.patients = this.sortPatientsByRecentAccess(patients || []);
+    this.patients = patients || [];
     this.displayPatients = this.patients.filter(
       (p) => !!(p.name || '').toString().trim() || !!(p.nickname || '').toString().trim()
     );
@@ -1600,7 +1610,9 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
     } else if (this.patientScopeFilter === 'other') {
       list = list.filter((p) => this.viewerIsGranteeOnPatient(p));
     }
-    return this.sortPatientsByRecentAccess(list);
+    return this.patientSortFilter === 'recent'
+      ? this.sortPatientsByRecentAccess(list)
+      : this.firebaseService.sortPatientsForAllRoster(list, this.signedInUid());
   }
 
   get previewPatient(): Patient | null {
@@ -1660,14 +1672,30 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
     this.selectPatientFilter(v);
   }
 
-  /** One active filter at a time (scope or gender). */
-  selectPatientFilter(v: 'all' | 'mine' | 'other' | 'Male' | 'Female'): void {
+  setPatientSortFilter(v: 'default' | 'recent'): void {
+    this.patientSortFilter = v;
+    if (v === 'recent') {
+      this.patientScopeFilter = 'all';
+      this.genderFilter = 'all';
+    }
+  }
+
+  /** One active filter at a time (scope, sort, or gender). */
+  selectPatientFilter(v: 'all' | 'mine' | 'other' | 'recent' | 'Male' | 'Female'): void {
+    if (v === 'recent') {
+      this.patientSortFilter = 'recent';
+      this.patientScopeFilter = 'all';
+      this.genderFilter = 'all';
+      return;
+    }
     if (v === 'Male' || v === 'Female') {
       this.patientScopeFilter = 'all';
       this.genderFilter = v;
+      this.patientSortFilter = 'default';
     } else {
       this.genderFilter = 'all';
       this.patientScopeFilter = v;
+      this.patientSortFilter = 'default';
     }
   }
 
@@ -1906,6 +1934,7 @@ export class PatientsDashboardPage implements OnInit, OnDestroy, ViewWillEnter {
             createdAt,
             ownerCaregiverId: uid || undefined,
           };
+          this.recordPatientLastAccess(patientId);
           this.setPatients([newRow, ...this.patients.filter((p) => p.id !== patientId)]);
           this.resetAddPatientForm();
           this.cdr.markForCheck();

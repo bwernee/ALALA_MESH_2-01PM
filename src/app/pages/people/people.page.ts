@@ -12,12 +12,14 @@ import {
   applyFlashcardAudioElementSrc,
   resolveFlashcardAudioUrl,
   revokeFlashcardAudioBlobUrl,
+  wireFlashcardAudioPlayback,
 } from '../../utils/flashcard-audio.util';
 import {
+  applyFlashcardWindowEvent,
   flashcardDisplayImage,
   mapFirestoreFlashcardRow,
   mergeFlashcardLists,
-  upsertFlashcardFromEvent,
+  type FlashcardWindowEventDetail,
 } from '../../utils/flashcard-list-sync.util';
 import {
   dispatchFlashcardUpdated,
@@ -25,6 +27,8 @@ import {
   saveBuiltinFlashcardEdit,
 } from '../../utils/flashcard-page-edit.util';
 import { getDuplicateFlashcardLabelToast } from '../../utils/flashcard-label-validation.util';
+import { syncFlashcardAudioCacheAfterEdit } from '../../utils/flashcard-audio-cache';
+import { isFlashcardEditAudioChanged } from '../../utils/flashcard-edit-audio.util';
 
 interface PeopleCard {
   id?: string;
@@ -69,20 +73,39 @@ export class PeoplePage implements OnInit, OnDestroy {
   showCardMenu = false;
   editCardLabel = '';
   editCardImage = '';
+  editCardAudio: string | null = null;
+  editCardAudioDuration = 0;
+
+  stopAudioForEditPreview = (): void => {
+    this.stopAudio();
+  };
 
   get canSaveCardEdit(): boolean {
     if (!this.currentCard?.id) return false;
+
     const nextLabel = (this.editCardLabel || '').trim();
     const prevLabel = (this.currentCard.label || '').trim();
+
     const nextImg = (this.editCardImage || '').trim();
     const prevImg = (flashcardDisplayImage(this.currentCard) || '').trim();
-    return !!nextLabel && (nextLabel !== prevLabel || nextImg !== prevImg);
+
+    const labelOk = !!nextLabel;
+    const audioChanged = isFlashcardEditAudioChanged(
+      this.currentCard,
+      this.editCardAudio,
+      this.editCardAudioDuration
+    );
+    const changed =
+      nextLabel !== prevLabel || nextImg !== prevImg || audioChanged;
+
+    return labelOk && changed;
   }
 
   
   private audioContext: AudioContext | null = null;
   private resolvedAudioUrl: string | null = null;
   private buildPlayerSeq = 0;
+  private playbackUnwire: (() => void) | null = null;
 
   private modeListener = (e: any) => {
     this.isPatientMode = !!e?.detail;
@@ -375,42 +398,38 @@ export class PeoplePage implements OnInit, OnDestroy {
       this.duration = storedDuration;
     }
 
-    const applyMetaDuration = () => {
-      const metaDur = Number(this.currentAudio?.duration || 0);
-      if (isFinite(metaDur) && metaDur > 0) {
-        this.duration = metaDur;
+    this.playbackUnwire?.();
+    this.playbackUnwire = wireFlashcardAudioPlayback(this.currentAudio, {
+      storedDuration,
+      cardId,
+      onReady: () => {
+        this.audioReady = true;
         this.cdr.markForCheck();
-      }
-    };
-
-    this.currentAudio.addEventListener('loadedmetadata', applyMetaDuration);
-    this.currentAudio.addEventListener('durationchange', applyMetaDuration);
-
-    this.currentAudio.addEventListener('canplay', () => {
-      this.audioReady = true;
-      applyMetaDuration();
-      this.cdr.markForCheck();
-    });
-
-    this.currentAudio.addEventListener('error', (e) => {
-      console.error('Audio load error:', e);
-      this.audioReady = false;
-      this.isPlaying = false;
-      this.stopRaf();
-      this.cdr.markForCheck();
-    });
-
-    this.currentAudio.addEventListener('timeupdate', () => {
-      const newTime = Math.round((this.currentAudio?.currentTime || 0) * 100) / 100;
-      if (Math.abs(newTime - this.currentTime) >= 0.1) {
-        this.currentTime = newTime;
+      },
+      onDuration: () => {
+        const metaDur = Number(this.currentAudio?.duration || 0);
+        if (isFinite(metaDur) && metaDur > 0) {
+          this.duration = metaDur;
+          this.cdr.markForCheck();
+        }
+      },
+      onError: () => {
+        console.error('Audio load error');
+        this.audioReady = false;
+        this.isPlaying = false;
+        this.stopRaf();
         this.cdr.markForCheck();
-      }
-    });
-
-    this.currentAudio.addEventListener('ended', () => {
-      this.isPlaying = false;
-      this.stopRaf();
+      },
+      onTimeUpdate: (t) => {
+        if (Math.abs(t - this.currentTime) >= 0.1) {
+          this.currentTime = t;
+          this.cdr.markForCheck();
+        }
+      },
+      onEnded: () => {
+        this.isPlaying = false;
+        this.stopRaf();
+      },
     });
 
     try {
@@ -482,6 +501,8 @@ export class PeoplePage implements OnInit, OnDestroy {
 
   stopAudio(invalidatePending = true) {
     if (invalidatePending) this.buildPlayerSeq++;
+    this.playbackUnwire?.();
+    this.playbackUnwire = null;
     this.stopRaf();
     if (this.currentAudio) {
       try {
@@ -594,14 +615,21 @@ export class PeoplePage implements OnInit, OnDestroy {
     this.closeCardMenu();
     this.editCardLabel = this.currentCard.label || '';
     this.editCardImage = flashcardDisplayImage(this.currentCard) || '';
+    this.editCardAudio = this.currentCard.audio || this.currentCard.audioPath || null;
+    this.editCardAudioDuration = Number(this.currentCard.duration || 0);
     this.showEditModal = true;
   }
+
+  
+
 
   closeEditModal() {
     this.showEditModal = false;
     this.showCardMenu = false;
     this.editCardLabel = '';
     this.editCardImage = '';
+    this.editCardAudio = null;
+    this.editCardAudioDuration = 0;
   }
 
   async saveCardEdit() {
@@ -634,22 +662,56 @@ export class PeoplePage implements OnInit, OnDestroy {
 
     const cardId = this.currentCard.id;
     const image = this.editCardImage || '';
+    const audioSourceForCache = this.editCardAudio;
+    const audioEdit = isFlashcardEditAudioChanged(
+      this.currentCard,
+      this.editCardAudio,
+      this.editCardAudioDuration
+    )
+      ? {
+          source: this.editCardAudio,
+          duration: this.editCardAudioDuration,
+        }
+      : undefined;
 
     try {
       await withSavingSpinner(this.loadingCtrl, async () => {
-        const savedSrc = await saveBuiltinFlashcardEdit(
+        const saved = await saveBuiltinFlashcardEdit(
           this.firebaseService,
           'people',
           cardId,
           label,
-          image
+          image,
+          audioEdit
         );
 
-        const list = patchFlashcardInList(this.peopleCards, cardId, label, savedSrc);
+        const list = patchFlashcardInList(
+          this.peopleCards,
+          cardId,
+          label,
+          saved.src,
+          audioEdit ? saved.audio : undefined,
+          audioEdit ? saved.audioPath : undefined,
+          audioEdit ? saved.duration : undefined
+        );
         this.peopleCards = list;
         this.saveCards(list);
+
+        if (audioEdit) {
+          await syncFlashcardAudioCacheAfterEdit(cardId, audioSourceForCache);
+        }
+
         this.syncCurrentCardFromList(list);
-        dispatchFlashcardUpdated(cardId, 'people', label, savedSrc);
+        this.refreshAudioForCurrentCard();
+        dispatchFlashcardUpdated(
+          cardId,
+          'people',
+          label,
+          saved.src,
+          audioEdit ? saved.audio : undefined,
+          audioEdit ? saved.audioPath : undefined,
+          audioEdit ? saved.duration : undefined
+        );
 
         this.cdr.detectChanges();
         this.closeEditModal();
@@ -806,13 +868,23 @@ export class PeoplePage implements OnInit, OnDestroy {
 
   private applyFlashcardEventDetail(detail: unknown): void {
     this.ngZone.run(() => {
-      const payload = detail as Parameters<typeof upsertFlashcardFromEvent>[1];
-      const focusId = payload?.card?.id;
-      const next = upsertFlashcardFromEvent(this.peopleCards, payload);
-      this.peopleCards = next;
-      this.saveCards(next);
-      const idx = focusId ? next.findIndex((c) => c.id === focusId) : 0;
-      this.setCard(idx >= 0 ? idx : 0);
+      const { list, focusId } = applyFlashcardWindowEvent(
+        this.peopleCards,
+        detail as FlashcardWindowEventDetail,
+        this.currentCard?.id
+      );
+      this.peopleCards = list;
+      this.saveCards(list);
+      if (focusId) {
+        const idx = list.findIndex((c) => c.id === focusId);
+        if (idx >= 0) {
+          this.setCard(idx);
+        } else {
+          this.syncCurrentCardFromList(list);
+        }
+      } else {
+        this.syncCurrentCardFromList(list);
+      }
       this.cdr.markForCheck();
     });
   }

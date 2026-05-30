@@ -32,6 +32,7 @@ import {
   isSyntheticAuthEmail,
   resolveAuthEmailOrPhone,
 } from '../utils/auth-email.utils';
+import { normalizePhilippineMobile11 } from '../utils/philippine-phone.util';
 import {
   getPatientCategoriesStorageKey,
   type StoredPatientCategory,
@@ -221,6 +222,7 @@ function recordBrainStreakDayPlayed(caregiverId: string, patientId: string): Bra
 interface UserData {
   email: string;
   createdAt: string;
+  phoneNumber?: string;
   name?: string;
   firstName?: string;
   lastName?: string;
@@ -485,8 +487,8 @@ export class FirebaseService {
     const raw = (contactRaw || '').trim();
     if (!raw) return null;
 
-    const authEmail = resolveAuthEmailOrPhone(raw).trim().toLowerCase();
-    if (authEmail) {
+    if (raw.includes('@')) {
+      const authEmail = raw.trim().toLowerCase();
       const qy = query(
         collection(this.firestore, 'caregiver'),
         where('email', '==', authEmail),
@@ -494,6 +496,28 @@ export class FirebaseService {
       );
       const snap = await getDocs(qy);
       if (!snap.empty) return snap.docs[0].id;
+      return null;
+    }
+
+    const canonical = normalizePhilippineMobile11(raw);
+    if (canonical) {
+      try {
+        const lookupSnap = await getDoc(doc(this.firestore, 'caregiverPhoneLookup', canonical));
+        if (lookupSnap.exists()) {
+          const owner = String(lookupSnap.data()?.['uid'] || '').trim();
+          if (owner) return owner;
+        }
+      } catch {
+        /* lookup optional */
+      }
+      try {
+        const snap = await getDocs(
+          query(collection(this.firestore, 'caregiver'), where('phoneNumber', '==', canonical), limit(1))
+        );
+        if (!snap.empty) return snap.docs[0].id;
+      } catch {
+        /* collection query may be restricted while signed in */
+      }
     }
 
     const digits = raw.replace(/\D/g, '');
@@ -502,23 +526,15 @@ export class FirebaseService {
     const variants = new Set<string>();
     variants.add(raw);
     variants.add(digits);
+    if (canonical) variants.add(canonical);
     const last10 = digits.slice(-10);
-    variants.add(last10);
     variants.add('0' + last10);
     variants.add('63' + last10);
-    variants.add('+63' + last10);
-    variants.add('+63 ' + last10);
     if (digits.length >= 11 && digits.startsWith('0')) {
       variants.add(digits);
-      variants.add('63' + digits.slice(1));
-    }
-    if (digits.length >= 12 && digits.startsWith('63')) {
-      variants.add('0' + digits.slice(2));
     }
 
-    const phones = [...variants].filter((v) => (v || '').replace(/\D/g, '').length >= 10).slice(0, 5);
-
-    for (const phone of phones) {
+    for (const phone of [...variants].slice(0, 6)) {
       const snap = await getDocs(
         query(collection(this.firestore, 'caregiver'), where('phoneNumber', '==', phone), limit(1))
       );
@@ -526,6 +542,97 @@ export class FirebaseService {
     }
 
     return null;
+  }
+
+  /** Resolve contact input to the Firebase Auth email used at sign-in. */
+  async resolveAuthLoginEmail(contactRaw: string): Promise<string | null> {
+    const raw = (contactRaw || '').trim();
+    if (!raw) return null;
+    if (raw.includes('@')) {
+      const email = raw.toLowerCase();
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
+    }
+    const canonical = normalizePhilippineMobile11(raw);
+    if (!canonical) return null;
+    const uid = await this.findCaregiverProfileUidByContact(canonical);
+    if (!uid) return null;
+    const data = await this.getUserData(uid);
+    const storedEmail = String((data as { email?: string })?.email || '')
+      .trim()
+      .toLowerCase();
+    if (storedEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(storedEmail)) {
+      return storedEmail;
+    }
+    return contactNumberToAuthEmail(canonical).toLowerCase() || null;
+  }
+
+  /** Best-effort duplicate check; never blocks sign-up if lookup rules are unavailable. */
+  private async isCaregiverPhoneRegistered(phoneCanonical: string, excludeUid?: string): Promise<boolean> {
+    try {
+      const lookupRef = doc(this.firestore, 'caregiverPhoneLookup', phoneCanonical);
+      const lookupSnap = await getDoc(lookupRef);
+      if (lookupSnap.exists()) {
+        const owner = String(lookupSnap.data()?.['uid'] || '').trim();
+        if (!owner) return true;
+        if (excludeUid && owner === excludeUid) return false;
+        return true;
+      }
+    } catch (e) {
+      console.warn('isCaregiverPhoneRegistered: lookup skipped', e);
+    }
+    return false;
+  }
+
+  /** Optional index for phone login; failures are ignored so sign-up still completes. */
+  private async reserveCaregiverPhone(phoneCanonical: string, uid: string): Promise<void> {
+    const id = uid.trim();
+    if (!id) return;
+    try {
+      const lookupRef = doc(this.firestore, 'caregiverPhoneLookup', phoneCanonical);
+      const lookupSnap = await getDoc(lookupRef);
+      if (lookupSnap.exists()) {
+        const owner = String(lookupSnap.data()?.['uid'] || '').trim();
+        if (owner && owner !== id) {
+          const ownerProfile = await getDoc(doc(this.firestore, 'caregiver', owner));
+          if (ownerProfile.exists()) {
+            throw new Error('This contact number is already registered.');
+          }
+        }
+      }
+      await setDoc(lookupRef, {
+        uid: id,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (e) {
+      const msg = String((e as { message?: string })?.message || '');
+      if (msg.includes('already registered')) throw e;
+      console.warn('reserveCaregiverPhone: skipped (non-fatal)', e);
+    }
+  }
+
+  private async releaseCaregiverPhoneForUid(uid: string, phoneRaw?: string | null): Promise<void> {
+    const id = uid.trim();
+    if (!id) return;
+    const canonical = phoneRaw ? normalizePhilippineMobile11(phoneRaw) : null;
+    if (canonical) {
+      const ref = doc(this.firestore, 'caregiverPhoneLookup', canonical);
+      const snap = await getDoc(ref);
+      if (snap.exists() && String(snap.data()?.['uid'] || '').trim() === id) {
+        await deleteDoc(ref).catch(() => {});
+      }
+      return;
+    }
+    const profile = await getDoc(doc(this.firestore, 'caregiver', id)).catch(() => null);
+    const stored = profile?.exists()
+      ? normalizePhilippineMobile11(String(profile.data()?.['phoneNumber'] || ''))
+      : null;
+    if (stored) {
+      const ref = doc(this.firestore, 'caregiverPhoneLookup', stored);
+      const snap = await getDoc(ref);
+      if (snap.exists() && String(snap.data()?.['uid'] || '').trim() === id) {
+        await deleteDoc(ref).catch(() => {});
+      }
+    }
   }
 
   private getPatientId(override?: string): string | null {
@@ -594,6 +701,17 @@ export class FirebaseService {
   async login(email: string, password: string): Promise<User> {
     const userCredential = await signInWithEmailAndPassword(this.auth, email, password);
     return userCredential.user;
+  }
+
+  /** Sign in with email+password or 11-digit contact number+password. */
+  async loginWithEmailOrPhone(contactRaw: string, password: string): Promise<User> {
+    const authEmail = await this.resolveAuthLoginEmail(contactRaw);
+    if (!authEmail) {
+      throw Object.assign(new Error('Please enter a valid email or mobile number.'), {
+        code: 'auth/invalid-email',
+      });
+    }
+    return this.login(authEmail, password);
   }
 
   /** Firebase Auth login password (not the in-app Patient Mode PIN). Email sign-in only. */
@@ -679,9 +797,17 @@ export class FirebaseService {
 
     const contactEmail = (profile.email || '').trim();
     const phone = (profile.phone || '').trim();
-    const phoneDigits = phone.replace(/\D/g, '');
-    if (phone && phoneDigits.length < 10) {
-      throw new Error('Phone number must have at least 10 digits.');
+    const phoneCanonical = phone ? normalizePhilippineMobile11(phone) : null;
+    if (phone && !phoneCanonical) {
+      throw new Error('Please enter a valid 11-digit mobile number.');
+    }
+    const profileSnap = await getDoc(doc(this.firestore, 'caregiver', user.uid));
+    const previousPhone = profileSnap.exists()
+      ? normalizePhilippineMobile11(String(profileSnap.data()?.['phoneNumber'] || ''))
+      : null;
+
+    if (phoneCanonical && (await this.isCaregiverPhoneRegistered(phoneCanonical, user.uid))) {
+      throw new Error('This contact number is already used by another account.');
     }
 
     const profileEmailLower = contactEmail.toLowerCase();
@@ -692,13 +818,20 @@ export class FirebaseService {
       name: profile.name,
       ...(profile.photo !== undefined ? { photo: profile.photo } : {}),
       email: contactEmail || null,
-      phoneNumber: phone || null,
+      phoneNumber: phoneCanonical || null,
       caregiverInfo: {
         name: profile.name,
         contactEmail: contactEmail || null,
-        contactPhone: phone || null,
+        contactPhone: phoneCanonical || null,
       },
     });
+
+    if (phoneCanonical) {
+      await this.reserveCaregiverPhone(phoneCanonical, user.uid);
+    }
+    if (previousPhone && previousPhone !== phoneCanonical) {
+      await this.releaseCaregiverPhoneForUid(user.uid, previousPhone);
+    }
 
     let targetAuthEmail: string | null = null;
 
@@ -707,8 +840,8 @@ export class FirebaseService {
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         if (!emailRegex.test(profileEmailLower)) throw new Error('Invalid email format.');
         if (profileEmailLower !== authLower) targetAuthEmail = profileEmailLower;
-      } else if (phoneDigits) {
-        const synthetic = contactNumberToAuthEmail(phone).toLowerCase();
+      } else if (phoneCanonical) {
+        const synthetic = contactNumberToAuthEmail(phoneCanonical).toLowerCase();
         if (!synthetic) throw new Error('Enter a valid phone number.');
         if (synthetic !== authLower) targetAuthEmail = synthetic;
       }
@@ -865,6 +998,121 @@ export class FirebaseService {
     }
   }
 
+  private buildNewCaregiverProfileDoc(args: {
+    email: string;
+    name: string;
+    phoneCanonical: string;
+    profileDetails?: { firstName: string; lastName: string; dateOfBirth?: string };
+    patientInfo?: {
+      name: string;
+      age?: number;
+      gender?: string;
+      condition?: string;
+      dateOfBirth?: string;
+      medicalId?: string;
+      notes?: string;
+    };
+    caregiverInfo?: {
+      name: string;
+      relationship?: string;
+      contactEmail?: string;
+      contactPhone?: string;
+      notes?: string;
+    };
+    accountRole: 'caregiver' | 'family_member';
+    securityCode: string;
+  }): UserData & { phoneNumber: string } {
+    const userData: UserData = {
+      email: args.email,
+      createdAt: new Date().toISOString(),
+      name: args.name,
+      firstName: args.profileDetails ? args.profileDetails.firstName.trim() : undefined,
+      lastName: args.profileDetails
+        ? (args.profileDetails.lastName || '').trim() || undefined
+        : undefined,
+      dateOfBirth:
+        args.profileDetails && (args.profileDetails.dateOfBirth || '').trim()
+          ? args.profileDetails.dateOfBirth!.trim()
+          : undefined,
+      role: args.accountRole === 'family_member' ? 'family_member' : 'caregiver',
+      securityCode: args.securityCode,
+      patientInfo: args.patientInfo ? (this.sanitizeForFirestore(args.patientInfo) as any) : undefined,
+      caregiverInfo: args.caregiverInfo ? (this.sanitizeForFirestore(args.caregiverInfo) as any) : undefined,
+    };
+    return { ...userData, phoneNumber: args.phoneCanonical };
+  }
+
+  /**
+   * Firebase Auth user exists but Firestore profile was removed (e.g. incomplete account delete).
+   * Re-create the caregiver profile when sign-up credentials match the orphaned Auth user.
+   */
+  private async signupRecoverOrphanedAuthAccount(
+    email: string,
+    password: string,
+    name: string,
+    phoneCanonical: string,
+    profileDetails?: { firstName: string; lastName: string; dateOfBirth?: string },
+    patientInfo?: {
+      name: string;
+      age?: number;
+      gender?: string;
+      condition?: string;
+      dateOfBirth?: string;
+      medicalId?: string;
+      notes?: string;
+    },
+    caregiverInfo?: {
+      name: string;
+      relationship?: string;
+      contactEmail?: string;
+      contactPhone?: string;
+      notes?: string;
+    },
+    accountRole: 'caregiver' | 'family_member' = 'caregiver'
+  ): Promise<User> {
+    let userCredential;
+    try {
+      userCredential = await signInWithEmailAndPassword(this.auth, email, password);
+    } catch (signInErr: unknown) {
+      const code = String((signInErr as { code?: string })?.code || '');
+      if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+        throw new Error(
+          'This email is already registered with a different password. Log in or use Forgot password.'
+        );
+      }
+      throw new Error('This email is already registered. Please log in.');
+    }
+
+    const uid = userCredential.user.uid;
+    const existing = await getDoc(doc(this.firestore, 'caregiver', uid));
+    if (existing.exists()) {
+      await signOut(this.auth).catch(() => {});
+      throw new Error('This email is already registered. Please log in.');
+    }
+
+    const securityCode = this.generateSecurityCodeForNewAccount();
+    const caregiverDoc = this.buildNewCaregiverProfileDoc({
+      email,
+      name: name.trim(),
+      phoneCanonical,
+      profileDetails,
+      patientInfo,
+      caregiverInfo,
+      accountRole,
+      securityCode,
+    });
+
+    await setDoc(doc(this.firestore, 'caregiver', uid), this.sanitizeForFirestore(caregiverDoc as any));
+    await this.reserveCaregiverPhone(phoneCanonical, uid);
+    await this.createSecurityCodeEntry(uid, securityCode, { email, name: name.trim() });
+    try {
+      await updateProfile(userCredential.user, { displayName: name.trim() });
+    } catch {
+      /* ignore */
+    }
+    return userCredential.user;
+  }
+
 //create caregiver account
   async signup(
     email: string,
@@ -912,11 +1160,12 @@ export class FirebaseService {
     }
 
     const phoneTrimmed = typeof phoneNumber === 'string' ? phoneNumber.trim() : '';
-    if (phoneTrimmed) {
-      const phoneDigitsOnly = phoneTrimmed.replace(/\D/g, '');
-      if (phoneDigitsOnly.length < 10) {
-        throw new Error('Phone number must have at least 10 digits');
-      }
+    const phoneCanonical = phoneTrimmed ? normalizePhilippineMobile11(phoneTrimmed) : null;
+    if (!phoneCanonical) {
+      throw new Error('Please enter a valid 11-digit mobile number.');
+    }
+    if (await this.isCaregiverPhoneRegistered(phoneCanonical)) {
+      throw new Error('This contact number is already registered.');
     }
 
     
@@ -931,69 +1180,62 @@ export class FirebaseService {
       }
     }
 
+    const emailNorm = email.trim().toLowerCase();
     let userCredential;
     try {
-      userCredential = await createUserWithEmailAndPassword(this.auth, email, password);
-    } catch (error: any) {
-      
+      userCredential = await createUserWithEmailAndPassword(this.auth, emailNorm, password);
+    } catch (error: unknown) {
+      const code = String((error as { code?: string })?.code || '');
+      if (code === 'auth/email-already-in-use') {
+        return this.signupRecoverOrphanedAuthAccount(
+          emailNorm,
+          password,
+          name,
+          phoneCanonical,
+          profileDetails,
+          patientInfo,
+          caregiverInfo,
+          accountRole
+        );
+      }
       throw error;
     }
 
     const uid = userCredential.user.uid;
 
+    const securityCode = this.generateSecurityCodeForNewAccount();
+    const caregiverDoc = this.buildNewCaregiverProfileDoc({
+      email: emailNorm,
+      name: name.trim(),
+      phoneCanonical,
+      profileDetails,
+      patientInfo,
+      caregiverInfo,
+      accountRole,
+      securityCode,
+    });
+
     try {
-      
-      const securityCode = await this.generateUniqueSecurityCode();
-
-      
-      const userData: UserData = {
-        email: email.trim().toLowerCase(),
-        createdAt: new Date().toISOString(),
-        name: name.trim(),
-        firstName: profileDetails ? profileDetails.firstName.trim() : undefined,
-        lastName: profileDetails
-          ? (profileDetails.lastName || '').trim() || undefined
-          : undefined,
-        dateOfBirth:
-          profileDetails && (profileDetails.dateOfBirth || '').trim()
-            ? profileDetails.dateOfBirth!.trim()
-            : undefined,
-        role: accountRole === 'family_member' ? 'family_member' : 'caregiver',
-        securityCode,
-        
-        patientInfo: patientInfo ? this.sanitizeForFirestore(patientInfo) as any : undefined,
-        caregiverInfo: caregiverInfo ? this.sanitizeForFirestore(caregiverInfo) as any : undefined
-      };
-
-      const caregiverDoc: UserData & { phoneNumber?: string } = { ...userData };
-      if (phoneTrimmed) {
-        caregiverDoc['phoneNumber'] = phoneTrimmed;
-      }
-
       await setDoc(doc(this.firestore, 'caregiver', uid), this.sanitizeForFirestore(caregiverDoc as any));
-
-      
-      await this.createSecurityCodeEntry(uid, securityCode, { email: email.trim(), name: name.trim() });
-
-      
-      try { await updateProfile(userCredential.user, { displayName: name.trim() }); } catch {}
-
-      
-      await this.initializeUserProgress(uid);
-
-      return userCredential.user;
-    } catch (firestoreError: any) {
-      
-      console.error('Firestore write failed during signup, rolling back Auth user:', firestoreError);
+    } catch (firestoreError: unknown) {
+      console.error('Firestore profile write failed during signup:', firestoreError);
       try {
         await userCredential.user.delete();
-        console.log('Auth user deleted due to Firestore failure');
       } catch (deleteError) {
         console.error('Failed to delete Auth user after Firestore error:', deleteError);
       }
-      
       throw firestoreError;
     }
+
+    await this.reserveCaregiverPhone(phoneCanonical, uid);
+    await this.createSecurityCodeEntry(uid, securityCode, { email: email.trim(), name: name.trim() });
+    try {
+      await updateProfile(userCredential.user, { displayName: name.trim() });
+    } catch {
+      /* ignore */
+    }
+
+    return userCredential.user;
   }
 
   
@@ -1551,12 +1793,49 @@ export class FirebaseService {
     );
   }
 
-  private patientCreatedAtSortKey(p: { id?: string; createdAt?: string | number }): number {
-    if (p.createdAt != null && p.createdAt !== '') {
-      const t =
-        typeof p.createdAt === 'number' ? p.createdAt : Date.parse(String(p.createdAt));
-      if (!Number.isNaN(t)) return t;
+  /**
+   * All roster: newest at top — own patients by profile `createdAt`, shared-access rows by `accessGrantedAt`.
+   */
+  sortPatientsForAllRoster<
+    T extends {
+      id?: string;
+      createdAt?: string | number;
+      accessGrantedAt?: string | number;
+      ownerCaregiverId?: string;
     }
+  >(patients: T[], viewerCaregiverId?: string): T[] {
+    const viewer = (viewerCaregiverId || this.getCaregiverId() || '').trim();
+    return [...patients].sort(
+      (a, b) => this.patientAllRosterSortKey(b, viewer) - this.patientAllRosterSortKey(a, viewer)
+    );
+  }
+
+  private patientAllRosterSortKey(
+    p: {
+      id?: string;
+      createdAt?: string | number;
+      accessGrantedAt?: string | number;
+      ownerCaregiverId?: string;
+    },
+    viewerCaregiverId: string
+  ): number {
+    const owner = String(p.ownerCaregiverId || '').trim();
+    if (viewerCaregiverId && owner && owner !== viewerCaregiverId) {
+      const granted = this.parsePatientTimestamp(p.accessGrantedAt);
+      if (granted > 0) return granted;
+    }
+    return this.patientCreatedAtSortKey(p);
+  }
+
+  private parsePatientTimestamp(v: string | number | undefined | null): number {
+    if (v == null || v === '') return 0;
+    const t = typeof v === 'number' ? v : Date.parse(String(v));
+    return Number.isNaN(t) ? 0 : t;
+  }
+
+  private patientCreatedAtSortKey(p: { id?: string; createdAt?: string | number }): number {
+    const fromCreated = this.parsePatientTimestamp(p.createdAt);
+    if (fromCreated > 0) return fromCreated;
     const m = String(p.id || '').match(/patient_(\d+)_/);
     return m ? parseInt(m[1], 10) : 0;
   }
@@ -1633,27 +1912,10 @@ export class FirebaseService {
     return out;
   }
 
-  private async generateUniqueSecurityCode(): Promise<string> {
-    
+  /** Local code for new accounts — avoids Firestore collection queries during sign-up. */
+  private generateSecurityCodeForNewAccount(): string {
     const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    const length = 8;
-    const generate = () => Array.from({ length }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
-
-    
-    while (true) {
-      const candidate = generate();
-      
-      
-      const securityCodesQuery = query(collection(this.firestore, 'securityCodes'), where('code', '==', candidate));
-      const securityCodesSnap = await getDocs(securityCodesQuery);
-      
-      
-      const usersQuery = query(collection(this.firestore, 'caregiver'), where('securityCode', '==', candidate));
-      const usersSnap = await getDocs(usersQuery);
-      
-      if (securityCodesSnap.empty && usersSnap.empty) return candidate;
-      
-    }
+    return Array.from({ length: 8 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
   }
 
   async logout(): Promise<void> {
@@ -1671,13 +1933,36 @@ export class FirebaseService {
     await batch.commit();
   }
 
+  /** Re-authenticate before sensitive account actions (delete account, etc.). */
+  async reauthenticateSignedInUser(currentPassword: string): Promise<void> {
+    const user = this.getCurrentUser();
+    if (!user) throw new Error('User not authenticated');
+    const email = this.resolveLoginEmailForCredential(user);
+    if (!email) {
+      throw new Error('No login email on this account. Sign in with email and password first.');
+    }
+    const cur = (currentPassword || '').trim();
+    if (!cur) throw new Error('Enter your current password.');
+    const cred = EmailAuthProvider.credential(email, cur);
+    try {
+      await reauthenticateWithCredential(user, cred);
+    } catch (e: unknown) {
+      const code = String((e as { code?: string })?.code || '');
+      if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+        throw new Error('Current password is incorrect.');
+      }
+      throw e instanceof Error ? e : new Error('Could not verify your password.');
+    }
+  }
+
   /**
    * Permanently deletes the signed-in caregiver or trusted-family account in Firestore, then Auth.
    * Each user may only delete their own account (current Firebase Auth session).
    */
-  async deleteSignedInUserAccount(): Promise<void> {
+  async deleteSignedInUserAccount(currentPassword: string): Promise<void> {
     const user = this.getCurrentUser();
     if (!user?.uid) throw new Error('User not authenticated');
+    await this.reauthenticateSignedInUser(currentPassword);
     const uid = user.uid.trim();
     const profile = await this.getUserProfile();
     const role = profile?.role;
@@ -1723,16 +2008,21 @@ export class FirebaseService {
       await this.deleteFirestoreQueryDocs(requestsForCaregiver);
     }
 
+    const phoneToRelease =
+      normalizePhilippineMobile11(String(profile?.phoneNumber || '')) ||
+      normalizePhilippineMobile11(String(profile?.caregiverInfo?.contactPhone || ''));
+
     await deleteDoc(doc(this.firestore, 'caregiver', uid)).catch((e) => {
       console.warn('deleteSignedInUserAccount: caregiver doc', e);
     });
+    await this.releaseCaregiverPhoneForUid(uid, phoneToRelease);
 
     try {
       await deleteUser(user);
     } catch (e: unknown) {
       const code = String((e as { code?: string })?.code || '');
       if (code === 'auth/requires-recent-login') {
-        throw new Error('For security, sign out, sign in again, then try deleting your account.');
+        throw new Error('Enter your current password and try again.');
       }
       throw e instanceof Error ? e : new Error('Could not delete your login account.');
     }
@@ -1792,11 +2082,16 @@ export class FirebaseService {
   }
 
   
-  async sendPasswordReset(email: string): Promise<void> {
-    const auth = this.auth;
-    
+  async sendPasswordReset(contactRaw: string): Promise<void> {
+    const authEmail = await this.resolveAuthLoginEmail(contactRaw);
+    if (!authEmail) {
+      throw new Error('Enter a valid email or mobile number.');
+    }
+    if (isSyntheticAuthEmail(authEmail)) {
+      throw new Error('Password reset is sent to your email. Add a contact email in Account profile first.');
+    }
     const mod = await import('@angular/fire/auth');
-    await mod.sendPasswordResetEmail(auth as any, email);
+    await mod.sendPasswordResetEmail(this.auth as any, authEmail);
   }
 
   async getUserData(uid: string) {
@@ -4090,6 +4385,7 @@ export class FirebaseService {
       gender?: string;
       dateOfBirth?: string;
       createdAt?: string;
+      accessGrantedAt?: string;
       ownerCaregiverId?: string;
     }>
   > {
@@ -4108,11 +4404,12 @@ export class FirebaseService {
       gender?: string;
       dateOfBirth?: string;
       createdAt?: string;
+      accessGrantedAt?: string;
       ownerCaregiverId?: string;
     }> = [];
 
     for (const grantDoc of snap.docs) {
-      const g = grantDoc.data() as { caregiverId?: string; patientId?: string };
+      const g = grantDoc.data() as { caregiverId?: string; patientId?: string; createdAt?: string };
       const caregiverId = g.caregiverId;
       const patientId = g.patientId;
       if (!caregiverId || !patientId) continue;
@@ -4121,7 +4418,8 @@ export class FirebaseService {
       const patientRootSnap = await getDoc(patientRootRef);
       const patientDocData = patientRootSnap.exists() ? (patientRootSnap.data() as Record<string, unknown>) : {};
       const row = await this.loadPatientSummaryUnderCaregiver(caregiverId, patientId, patientDocData);
-      patients.push(row);
+      const grantAt = typeof g.createdAt === 'string' && g.createdAt.trim() ? g.createdAt.trim() : undefined;
+      patients.push({ ...row, accessGrantedAt: grantAt });
     }
 
     return patients;
@@ -4155,12 +4453,14 @@ export class FirebaseService {
       gender?: string;
       dateOfBirth?: string;
       createdAt?: string;
+      accessGrantedAt?: string;
       ownerCaregiverId?: string;
     }>
   > {
     const uid = this.getCaregiverId();
     if (!uid) throw new Error('User not authenticated');
-    return this.loadPatientsFromActiveAccessGrantsForUid(uid);
+    const rows = await this.loadPatientsFromActiveAccessGrantsForUid(uid);
+    return this.sortPatientsForAllRoster(rows, uid);
   }
 
   private mapTrustedPatientInviteDoc(d: { id: string; data: () => Record<string, unknown> }): TrustedPatientInvite {
@@ -4403,6 +4703,21 @@ export class FirebaseService {
       throw new Error(
         'An invitation is already pending for this person. They should open My Patients → Notifications (bell). ' +
           'If nothing appears, cancel the pending invite in Settings → Contacts (or wait a moment after login), then send again.'
+      );
+    }
+
+    const pendingReqQ = query(
+      collection(this.firestore, 'patientFamilyAccessRequests'),
+      where('caregiverId', '==', caregiverId),
+      where('patientId', '==', pid),
+      where('requesterUserId', '==', inviteeUid),
+      where('status', '==', 'pending'),
+      limit(1)
+    );
+    const pendingReq = await getDocs(pendingReqQ);
+    if (!pendingReq.empty) {
+      throw new Error(
+        'This person already requested access to this patient. Open Notifications to approve or decline their request before sending an invitation.'
       );
     }
 
@@ -4745,6 +5060,21 @@ export class FirebaseService {
       throw new Error('You already have a pending request for this patient.');
     }
 
+    const pendingInviteQ = query(
+      collection(this.firestore, 'trustedPatientInvites'),
+      where('caregiverId', '==', caregiverId),
+      where('patientId', '==', patientId),
+      where('inviteeUserId', '==', requester.uid),
+      where('status', '==', 'pending'),
+      limit(1)
+    );
+    const pendingInviteSnap = await getDocs(pendingInviteQ);
+    if (!pendingInviteSnap.empty) {
+      throw new Error(
+        'You already have a pending invitation for this patient. Open Notifications to accept or decline it before sending a request.'
+      );
+    }
+
     const requesterName = (
       profile?.name ||
       profile?.firstName ||
@@ -5026,6 +5356,7 @@ export class FirebaseService {
       gender?: string;
       dateOfBirth?: string;
       createdAt?: string;
+      accessGrantedAt?: string;
       ownerCaregiverId?: string;
     }>
   > {
@@ -5091,8 +5422,9 @@ export class FirebaseService {
       );
 
       const fromGrants = await this.loadPatientsFromActiveAccessGrantsForUid(cgId);
-      return this.sortPatientsByNewest(
-        this.mergeOwnPatientsWithCrossCaregiverGrantPatients(patients, fromGrants, cgId)
+      return this.sortPatientsForAllRoster(
+        this.mergeOwnPatientsWithCrossCaregiverGrantPatients(patients, fromGrants, cgId),
+        cgId
       );
     } catch (error) {
       console.error('Error getting patients:', error);
@@ -5253,7 +5585,9 @@ export class FirebaseService {
         );
         innerUnsub = onSnapshot(qy, async () => {
           try {
-            onChange(this.sortPatientsByNewest(await this.getPatientsForFamilyMember()));
+            onChange(
+              this.sortPatientsForAllRoster(await this.getPatientsForFamilyMember(), uid)
+            );
           } catch (e) {
             console.warn('subscribeToPatients (family):', e);
           }
@@ -5325,8 +5659,9 @@ export class FirebaseService {
           const own = await buildOwnPatientsFromSnapshot(lastOwnSnap);
           const fromGrants = await this.loadPatientsFromActiveAccessGrantsForUid(cgId);
           onChange(
-            this.sortPatientsByNewest(
-              this.mergeOwnPatientsWithCrossCaregiverGrantPatients(own, fromGrants, cgId)
+            this.sortPatientsForAllRoster(
+              this.mergeOwnPatientsWithCrossCaregiverGrantPatients(own, fromGrants, cgId),
+              cgId
             )
           );
         } catch (e) {
@@ -5481,15 +5816,86 @@ export class FirebaseService {
   }
 
   /** Delete a patient and all their data */
+  private async deleteFirestoreCollectionDocs(colRef: ReturnType<typeof collection>): Promise<void> {
+    const snap = await getDocs(colRef);
+    if (!snap.docs.length) return;
+    const batch = writeBatch(this.firestore);
+    snap.docs.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  }
+
+  /** Remove all Firestore + Cloudinary data for one patient before deleting the patient doc. */
+  private async purgePatientStoredData(caregiverId: string, patientId: string): Promise<void> {
+    const cgId = caregiverId;
+    const pid = patientId;
+    const flashcardCategories = [
+      'people',
+      'places',
+      'objects',
+      'custom-category',
+      'photo-memories',
+      'videoMemories',
+    ];
+
+    const prevCg = localStorage.getItem(PATIENT_OWNER_CAREGIVER_LS_KEY);
+    const prevPid = localStorage.getItem('selectedPatientId');
+    try {
+      localStorage.setItem(PATIENT_OWNER_CAREGIVER_LS_KEY, cgId);
+      localStorage.setItem('selectedPatientId', pid);
+
+      const videoSnap = await getDocs(
+        collection(this.firestore, 'caregiver', cgId, 'patients', pid, 'userFlashcards', 'videoMemories', 'cards')
+      );
+      for (const vDoc of videoSnap.docs) {
+        const data = vDoc.data() as Record<string, unknown>;
+        const publicId = String(data['cloudinaryPublicId'] || '').trim();
+        if (publicId) {
+          await this.cloudinaryService.deleteVideo(publicId).catch(() => false);
+        }
+        await deleteDoc(vDoc.ref).catch(() => {});
+      }
+
+      for (const cat of flashcardCategories) {
+        if (cat === 'videoMemories') continue;
+        await this.deleteFlashcardsByCategory(cat, pid).catch((e) => {
+          console.warn(`purgePatientStoredData: ${cat}`, e);
+        });
+      }
+
+      await this.deleteFirestoreCollectionDocs(
+        collection(this.firestore, 'caregiver', cgId, 'patients', pid, 'memoryRecallPictures')
+      );
+
+      await this.deleteFirestoreCollectionDocs(
+        collection(this.firestore, 'caregiver', cgId, 'patients', pid, 'userProgress', 'stats', 'gameSessions')
+      );
+
+      const actsSnap = await getDocs(
+        collection(this.firestore, 'caregiver', cgId, 'patients', pid, 'activities')
+      );
+      for (const act of actsSnap.docs) {
+        await this.deleteFirestoreCollectionDocs(
+          collection(this.firestore, 'caregiver', cgId, 'patients', pid, 'activities', act.id, 'progress')
+        );
+        await deleteDoc(act.ref).catch(() => {});
+      }
+
+      await deleteDoc(doc(this.firestore, 'caregiver', cgId, 'patients', pid, 'userProgress', 'stats')).catch(() => {});
+      await deleteDoc(doc(this.firestore, 'caregiver', cgId, 'patients', pid, 'userProgress', 'progress')).catch(() => {});
+    } finally {
+      if (prevCg) localStorage.setItem(PATIENT_OWNER_CAREGIVER_LS_KEY, prevCg);
+      else localStorage.removeItem(PATIENT_OWNER_CAREGIVER_LS_KEY);
+      if (prevPid) localStorage.setItem('selectedPatientId', prevPid);
+      else localStorage.removeItem('selectedPatientId');
+    }
+  }
+
   async deletePatient(patientId: string): Promise<void> {
     const selfId = this.getCaregiverId();
     if (!selfId) throw new Error('User not authenticated');
     const profile = await this.getUserProfile();
     if (profile?.role === 'family_member') {
       throw new Error('Trusted family accounts cannot delete a patient record.');
-    }
-    if (selfId !== this.getPatientDataCaregiverId()) {
-      throw new Error('Only the primary caregiver can delete a patient record.');
     }
     const cgId = selfId;
 
@@ -5512,19 +5918,14 @@ export class FirebaseService {
         }
       }
 
-      // Delete patientInfo/details document
+      await this.purgePatientStoredData(cgId, patientId);
+
       const patientInfoRef = doc(this.firestore, 'caregiver', cgId, 'patients', patientId, 'patientInfo', 'details');
-      await deleteDoc(patientInfoRef);
+      await deleteDoc(patientInfoRef).catch(() => {});
 
-      // Delete userProgress document if exists
-      const userProgressRef = doc(this.firestore, 'caregiver', cgId, 'patients', patientId, 'userProgress', 'progress');
-      await deleteDoc(userProgressRef).catch(() => {});
-
-      // Delete the main patient document
       const patientRef = doc(this.firestore, 'caregiver', cgId, 'patients', patientId);
       await deleteDoc(patientRef);
 
-      // Clear local storage if this was the selected patient
       const selectedPatientId = localStorage.getItem('selectedPatientId');
       if (selectedPatientId === patientId) {
         localStorage.removeItem('selectedPatientId');

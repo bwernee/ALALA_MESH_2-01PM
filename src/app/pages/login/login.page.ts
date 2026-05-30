@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 import { Router } from '@angular/router';
 import { ModalController, ViewWillEnter } from '@ionic/angular';
 import { FirebaseService } from '../../services/firebase.service';
-import { resolveAuthEmailOrPhone } from '../../utils/auth-email.utils';
+import { isPhilippineMobile11 } from '../../utils/philippine-phone.util';
 import {
   clearAccountSessionLocalState,
   isAppSessionLoggedIn,
@@ -51,9 +51,9 @@ export class LoginPage implements ViewWillEnter {
       return;
     }
 
-    const authEmail = resolveAuthEmailOrPhone(emailRaw);
-    if (!authEmail) {
-      alert('Please enter a valid email or contact number');
+    const looksLikeEmail = emailRaw.includes('@');
+    if (!looksLikeEmail && !isPhilippineMobile11(emailRaw)) {
+      alert('Please enter a valid email or mobile number.');
       return;
     }
 
@@ -67,7 +67,9 @@ export class LoginPage implements ViewWillEnter {
         notifyAccountSessionCleared();
       }
 
-      const user = await this.firebaseService.login(authEmail, passwordRaw);
+      const user = await this.firebaseService.loginWithEmailOrPhone(emailRaw, passwordRaw);
+      const authEmail =
+        (await this.firebaseService.resolveAuthLoginEmail(emailRaw)) || emailRaw.trim().toLowerCase();
       await this.firebaseService.waitForAuthInit(12000);
 
       if (!user?.uid) {
@@ -92,6 +94,13 @@ export class LoginPage implements ViewWillEnter {
       }
 
       const userProfile = await this.firebaseService.getUserProfile(user.uid);
+      if (!userProfile) {
+        await this.firebaseService.logout();
+        clearAccountSessionLocalState();
+        notifyAccountSessionCleared();
+        alert('This account was deleted or is no longer available. You cannot sign in.');
+        return;
+      }
       if (
         userProfile?.role === 'caregiver' ||
         userProfile?.role === 'family_member' ||
@@ -125,13 +134,13 @@ export class LoginPage implements ViewWillEnter {
   }
 
   async onForgotPassword() {
-    const email = resolveAuthEmailOrPhone((this.email || '').trim());
-    if (!email) {
+    const contact = (this.email || '').trim();
+    if (!contact) {
       alert('Enter your email or contact number first.');
       return;
     }
     try {
-      await this.firebaseService.sendPasswordReset(email);
+      await this.firebaseService.sendPasswordReset(contact);
       alert('Password reset email sent. Check your inbox.');
     } catch (e: unknown) {
       alert(e instanceof Error ? e.message : 'Could not send reset email.');

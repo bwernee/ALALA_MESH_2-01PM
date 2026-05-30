@@ -12,12 +12,14 @@ import {
   applyFlashcardAudioElementSrc,
   resolveFlashcardAudioUrl,
   revokeFlashcardAudioBlobUrl,
+  wireFlashcardAudioPlayback,
 } from '../../utils/flashcard-audio.util';
 import {
+  applyFlashcardWindowEvent,
   flashcardDisplayImage,
   mapFirestoreFlashcardRow,
   mergeFlashcardLists,
-  upsertFlashcardFromEvent,
+  type FlashcardWindowEventDetail,
 } from '../../utils/flashcard-list-sync.util';
 import {
   dispatchFlashcardUpdated,
@@ -25,6 +27,8 @@ import {
   saveBuiltinFlashcardEdit,
 } from '../../utils/flashcard-page-edit.util';
 import { getDuplicateFlashcardLabelToast } from '../../utils/flashcard-label-validation.util';
+import { syncFlashcardAudioCacheAfterEdit } from '../../utils/flashcard-audio-cache';
+import { isFlashcardEditAudioChanged } from '../../utils/flashcard-edit-audio.util';
 
 interface ObjectCard {
   id?: string;
@@ -56,6 +60,7 @@ export class ObjectsPage implements OnInit, OnDestroy {
   private rafId: number | null = null;
   private resolvedAudioUrl: string | null = null;
   private buildPlayerSeq = 0;
+  private playbackUnwire: (() => void) | null = null;
 
   
   skipCount = 0;
@@ -70,6 +75,12 @@ export class ObjectsPage implements OnInit, OnDestroy {
   showCardMenu = false;
   editCardLabel = '';
   editCardImage = '';
+  editCardAudio: string | null = null;
+  editCardAudioDuration = 0;
+
+  stopAudioForEditPreview = (): void => {
+    this.stopAudio();
+  };
 
   get canSaveCardEdit(): boolean {
     if (!this.currentCard?.id) return false;
@@ -77,7 +88,15 @@ export class ObjectsPage implements OnInit, OnDestroy {
     const prevLabel = (this.currentCard.label || '').trim();
     const nextImg = (this.editCardImage || '').trim();
     const prevImg = (flashcardDisplayImage(this.currentCard) || '').trim();
-    return !!nextLabel && (nextLabel !== prevLabel || nextImg !== prevImg);
+    const audioChanged = isFlashcardEditAudioChanged(
+      this.currentCard,
+      this.editCardAudio,
+      this.editCardAudioDuration
+    );
+    return (
+      !!nextLabel &&
+      (nextLabel !== prevLabel || nextImg !== prevImg || audioChanged)
+    );
   }
 
   
@@ -291,38 +310,39 @@ export class ObjectsPage implements OnInit, OnDestroy {
       this.duration = storedDuration;
     }
 
-    const applyMetaDuration = () => {
-      const metaDur = Number(this.currentAudio?.duration || 0);
-      if (isFinite(metaDur) && metaDur > 0) {
-        this.duration = metaDur;
+    this.playbackUnwire?.();
+    this.playbackUnwire = wireFlashcardAudioPlayback(this.currentAudio, {
+      storedDuration,
+      cardId,
+      onReady: () => {
+        this.audioReady = true;
         this.cdr.markForCheck();
-      }
-    };
+      },
+      onDuration: () => {
+        const metaDur = Number(this.currentAudio?.duration || 0);
+        if (isFinite(metaDur) && metaDur > 0) {
+          this.duration = metaDur;
+          this.cdr.markForCheck();
+        }
+      },
+      onError: () => {
+        this.audioReady = false;
+        this.isPlaying = false;
+        this.stopRaf();
+        this.cdr.markForCheck();
+      },
+      onTimeUpdate: (t) => {
+        if (Math.abs(t - this.currentTime) >= 0.1) {
+          this.currentTime = t;
+          this.cdr.markForCheck();
+        }
+      },
+      onEnded: () => {
+        this.isPlaying = false;
+        this.stopRaf();
+      },
+    });
 
-    this.currentAudio.addEventListener('loadedmetadata', applyMetaDuration);
-    this.currentAudio.addEventListener('durationchange', applyMetaDuration);
-    this.currentAudio.addEventListener('canplay', () => {
-      this.audioReady = true;
-      applyMetaDuration();
-      this.cdr.markForCheck();
-    });
-    this.currentAudio.addEventListener('timeupdate', () => {
-      const newTime = Math.round((this.currentAudio?.currentTime || 0) * 100) / 100;
-      if (Math.abs(newTime - this.currentTime) >= 0.1) {
-        this.currentTime = newTime;
-        this.cdr.markForCheck();
-      }
-    });
-    this.currentAudio.addEventListener('ended', () => {
-      this.isPlaying = false;
-      this.stopRaf();
-    });
-    this.currentAudio.addEventListener('error', () => {
-      this.audioReady = false;
-      this.isPlaying = false;
-      this.stopRaf();
-      this.cdr.markForCheck();
-    });
     try {
       this.currentAudio.load();
     } catch {}
@@ -390,6 +410,8 @@ export class ObjectsPage implements OnInit, OnDestroy {
 
   stopAudio(invalidatePending = true) {
     if (invalidatePending) this.buildPlayerSeq++;
+    this.playbackUnwire?.();
+    this.playbackUnwire = null;
     this.stopRaf();
     if (this.currentAudio) {
       try { this.currentAudio.pause(); } catch {}
@@ -505,6 +527,8 @@ export class ObjectsPage implements OnInit, OnDestroy {
     this.closeCardMenu();
     this.editCardLabel = this.currentCard.label || '';
     this.editCardImage = flashcardDisplayImage(this.currentCard) || '';
+    this.editCardAudio = this.currentCard.audio || this.currentCard.audioPath || null;
+    this.editCardAudioDuration = Number(this.currentCard.duration || 0);
     this.showEditModal = true;
   }
 
@@ -513,6 +537,8 @@ export class ObjectsPage implements OnInit, OnDestroy {
     this.showCardMenu = false;
     this.editCardLabel = '';
     this.editCardImage = '';
+    this.editCardAudio = null;
+    this.editCardAudioDuration = 0;
   }
 
   async saveCardEdit() {
@@ -545,22 +571,53 @@ export class ObjectsPage implements OnInit, OnDestroy {
 
     const cardId = this.currentCard.id;
     const image = this.editCardImage || '';
+    const audioSourceForCache = this.editCardAudio;
+    const audioEdit = isFlashcardEditAudioChanged(
+      this.currentCard,
+      this.editCardAudio,
+      this.editCardAudioDuration
+    )
+      ? { source: this.editCardAudio, duration: this.editCardAudioDuration }
+      : undefined;
 
     try {
       await withSavingSpinner(this.loadingCtrl, async () => {
-        const savedSrc = await saveBuiltinFlashcardEdit(
+        const saved = await saveBuiltinFlashcardEdit(
           this.firebaseService,
           'objects',
           cardId,
           label,
-          image
+          image,
+          audioEdit
         );
 
-        const list = patchFlashcardInList(this.objectCards, cardId, label, savedSrc);
+        const list = patchFlashcardInList(
+          this.objectCards,
+          cardId,
+          label,
+          saved.src,
+          audioEdit ? saved.audio : undefined,
+          audioEdit ? saved.audioPath : undefined,
+          audioEdit ? saved.duration : undefined
+        );
         this.objectCards = list;
         this.saveCards(list);
+
+        if (audioEdit) {
+          await syncFlashcardAudioCacheAfterEdit(cardId, audioSourceForCache);
+        }
+
         this.syncCurrentCardFromList(list);
-        dispatchFlashcardUpdated(cardId, 'objects', label, savedSrc);
+        this.refreshAudioForCurrentCard();
+        dispatchFlashcardUpdated(
+          cardId,
+          'objects',
+          label,
+          saved.src,
+          audioEdit ? saved.audio : undefined,
+          audioEdit ? saved.audioPath : undefined,
+          audioEdit ? saved.duration : undefined
+        );
 
         this.cdr.detectChanges();
         this.closeEditModal();
@@ -697,13 +754,23 @@ export class ObjectsPage implements OnInit, OnDestroy {
 
   private applyFlashcardEventDetail(detail: unknown): void {
     this.ngZone.run(() => {
-      const payload = detail as Parameters<typeof upsertFlashcardFromEvent>[1];
-      const focusId = payload?.card?.id;
-      const next = upsertFlashcardFromEvent(this.objectCards, payload);
-      this.objectCards = next;
-      this.saveCards(next);
-      const idx = focusId ? next.findIndex((c) => c.id === focusId) : 0;
-      this.setCard(idx >= 0 ? idx : 0);
+      const { list, focusId } = applyFlashcardWindowEvent(
+        this.objectCards,
+        detail as FlashcardWindowEventDetail,
+        this.currentCard?.id
+      );
+      this.objectCards = list;
+      this.saveCards(list);
+      if (focusId) {
+        const idx = list.findIndex((c) => c.id === focusId);
+        if (idx >= 0) {
+          this.setCard(idx);
+        } else {
+          this.syncCurrentCardFromList(list);
+        }
+      } else {
+        this.syncCurrentCardFromList(list);
+      }
       this.cdr.markForCheck();
     });
   }

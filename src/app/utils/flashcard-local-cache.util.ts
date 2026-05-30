@@ -34,7 +34,9 @@ export function toLightweightFlashcardCacheRow<T extends FlashcardCacheRow>(card
   }
   // Keep audioPath even when inline audio is stripped — it points at the filesystem copy.
   if (!(out as FlashcardCacheRow).audioPath && typeof out.audio === 'string') {
-    const m = out.audio.match(/(aud_[^/?#]+\.(m4a|mp3|wav|ogg|webm|aac|mp4))/i);
+    const m = out.audio.match(
+      /((?:aud_|voice_recording_)[^/?#]+\.(m4a|mp3|wav|ogg|webm|aac|mp4))/i
+    );
     if (m) (out as FlashcardCacheRow).audioPath = m[1];
   }
   if (isInlineDataUrl(out.image) && out.image) {

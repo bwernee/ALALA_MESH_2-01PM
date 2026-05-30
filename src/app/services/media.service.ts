@@ -4,6 +4,8 @@ import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { FilePicker } from '@capawesome/capacitor-file-picker';
 import { VoiceRecorder } from '@jlnkern/capacitor-voice-recorder';
+import { pickLocalDeviceAudio } from '../plugins/local-audio-picker';
+import { normalizeFlashcardAudioDataUrl } from '../utils/flashcard-audio.util';
 
 @Injectable({ providedIn: 'root' })
 export class MediaService {
@@ -309,59 +311,111 @@ export class MediaService {
 
   
   async pickAudioFile(): Promise<{ url: string; base64?: string; mimeType: string; fileName?: string }> {
-    try {
-      const result = await FilePicker.pickFiles({ 
-        types: ['audio/*']
-      });
-      
-      if (!result.files?.length) {
-        throw new Error('No audio selected');
+    if (!Capacitor.isNativePlatform()) {
+      const dataUrl = await this.pickAudioViaHiddenInput();
+      if (!dataUrl) {
+        throw new Error('CANCELLED');
       }
-      
-      const f = result.files[0];
-
-      
-      if ((f as any).blob) {
-        const blob: Blob = (f as any).blob;
-        const base64 = await this.blobToDataUrl(blob);
-        
-        return { 
-          url: base64, 
-          base64, 
-          mimeType: f.mimeType || blob.type || 'audio/mpeg', 
-          fileName: f.name 
-        };
-      }
-
-      
-      if ((f as any).data) {
-        const dataUrl = (f as any).data.startsWith('data:')
-          ? (f as any).data
-          : `data:${f.mimeType || 'audio/mpeg'};base64,${(f as any).data}`;
-        return { 
-          url: dataUrl, 
-          base64: dataUrl, 
-          mimeType: f.mimeType || 'audio/mpeg', 
-          fileName: f.name 
-        };
-      }
-
-      
-      if (f.path) {
-        const webviewUrl = Capacitor.convertFileSrc(f.path);
-        return { 
-          url: webviewUrl, 
-          mimeType: f.mimeType || 'audio/mpeg', 
-          fileName: f.name 
-        };
-      }
-
-      console.error('Unsupported audio file payload:', f);
-      throw new Error('Unsupported audio file payload from picker');
-    } catch (error) {
-      console.error('Audio file picker error:', error);
-      throw error;
+      const url = normalizeFlashcardAudioDataUrl(dataUrl);
+      return {
+        url,
+        base64: url,
+        mimeType: this.mimeFromDataUrl(url) || 'audio/mpeg',
+      };
     }
+
+    // Android: native Files picker first (Downloads/Music), then WebView file input.
+    if (Capacitor.getPlatform() === 'android') {
+      try {
+        const local = await pickLocalDeviceAudio();
+        if (local?.dataUrl) {
+          const url = normalizeFlashcardAudioDataUrl(local.dataUrl, local.fileName);
+          return {
+            url,
+            base64: url,
+            mimeType: this.mimeFromDataUrl(url) || local.mimeType || 'audio/mpeg',
+            fileName: local.fileName,
+          };
+        }
+      } catch (e) {
+        if (this.isPickerCancelled(e)) {
+          throw new Error('CANCELLED');
+        }
+        console.warn('pickLocalDeviceAudio failed', e);
+      }
+
+      const fromInput = await this.pickAudioViaHiddenInput();
+      if (fromInput) {
+        const url = normalizeFlashcardAudioDataUrl(fromInput);
+        return {
+          url,
+          base64: url,
+          mimeType: this.mimeFromDataUrl(url) || 'audio/mpeg',
+        };
+      }
+
+      throw new Error('CANCELLED');
+    }
+
+    // iOS: WebView file picker (On My iPhone / Files).
+    const fromInput = await this.pickAudioViaHiddenInput();
+    if (!fromInput) {
+      throw new Error('CANCELLED');
+    }
+    const url = normalizeFlashcardAudioDataUrl(fromInput);
+    return {
+      url,
+      base64: url,
+      mimeType: this.mimeFromDataUrl(url) || 'audio/mpeg',
+    };
+  }
+
+  /** Web / PWA: file input for audio upload (matches image pick pattern). */
+  private pickAudioViaHiddenInput(): Promise<string | null> {
+    return new Promise((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept =
+        'audio/*,video/*,.mp3,.m4a,.mp4,.aac,.wav,.ogg,.webm,application/octet-stream';
+
+      let settled = false;
+      const finish = (v: string | null) => {
+        if (settled) return;
+        settled = true;
+        window.removeEventListener('focus', onRefocus, true);
+        input.remove();
+        resolve(v);
+      };
+
+      const onRefocus = () => {
+        window.setTimeout(() => {
+          if (!settled && (!input.files || input.files.length === 0)) {
+            finish(null);
+          }
+        }, 500);
+      };
+      window.addEventListener('focus', onRefocus, true);
+
+      input.onchange = () => {
+        window.removeEventListener('focus', onRefocus, true);
+        const file = input.files?.[0];
+        if (!file) {
+          finish(null);
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => finish(typeof reader.result === 'string' ? reader.result : null);
+        reader.onerror = () => finish(null);
+        reader.readAsDataURL(file);
+      };
+
+      input.click();
+    });
+  }
+
+  private mimeFromDataUrl(dataUrl: string): string | null {
+    const m = /^data:([^;]+)/.exec(dataUrl);
+    return m?.[1] || null;
   }
 
   
@@ -794,6 +848,11 @@ export class MediaService {
         : typeof (error as Error)?.message === 'string'
           ? (error as Error).message.toLowerCase()
           : '';
-    return msg === 'cancelled' || msg.includes('cancel') || msg.includes('dismiss');
+    return (
+      msg === 'cancelled' ||
+      msg.includes('cancel') ||
+      msg.includes('dismiss') ||
+      msg.includes('no audio selected')
+    );
   }
 }

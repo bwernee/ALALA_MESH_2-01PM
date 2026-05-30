@@ -284,6 +284,35 @@
   justify-content: flex-start;
 }
 
+.result-stats {
+  width: 100%;
+  max-width: min(22rem, 92vw);
+  margin: 8px auto 4px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(var(--app-primary-rgb), 0.12);
+  text-align: left;
+}
+
+.result-stats__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.9rem;
+  color: var(--app-text-muted, #5c5470);
+
+  &:not(:last-child) {
+    margin-bottom: 6px;
+  }
+
+  strong {
+    color: var(--app-text, #2d2640);
+    font-weight: 600;
+  }
+}
+
 .panel__result-inner {
   display: flex;
   flex-direction: column;

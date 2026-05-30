@@ -171,6 +171,24 @@
           <ng-template #sessionRecallOrAnswersBlock>
             <ng-container *ngIf="isMemoryRecallSession(selectedSession); else sessionAnswersBlock">
               <div class="section-header-text session-details-modal__subhead">
+                <h2>Game stats</h2>
+                <p>Memory Recall round summary</p>
+              </div>
+              <div class="session-flip-stats">
+                <div class="session-flip-stats__row">
+                  <span>Correct</span>
+                  <strong>{{ selectedSession.correctAnswers || 0 }} / {{ selectedSession.totalQuestions || 0 }}</strong>
+                </div>
+                <div class="session-flip-stats__row">
+                  <span>False selections</span>
+                  <strong>{{ memoryRecallFalseSelections(selectedSession) }}</strong>
+                </div>
+                <div class="session-flip-stats__row">
+                  <span>Total time</span>
+                  <strong>{{ formatSeconds(selectedSession.durationSeconds ?? selectedSession.totalTime ?? selectedSession.totalTimeSeconds, 1) }}</strong>
+                </div>
+              </div>
+              <div class="section-header-text session-details-modal__subhead">
                 <h2>Study cards</h2>
                 <p>Selected vs missed</p>
               </div>

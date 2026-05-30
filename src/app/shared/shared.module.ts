@@ -7,6 +7,7 @@ import { GlobalHeaderComponent } from './global-header/global-header.component';
 import { ConfirmModalComponent } from './confirm-modal/confirm-modal.component';
 import { PasswordEntryModalComponent } from './password-entry-modal/password-entry-modal.component';
 import { FlashcardEditPhotoSectionComponent } from './flashcard-edit-photo-section/flashcard-edit-photo-section.component';
+import { FlashcardEditAudioSectionComponent } from './flashcard-edit-audio-section/flashcard-edit-audio-section.component';
 
 @NgModule({
   imports: [
@@ -16,6 +17,7 @@ import { FlashcardEditPhotoSectionComponent } from './flashcard-edit-photo-secti
     GlobalHeaderComponent,
     ConfirmModalComponent,
     FlashcardEditPhotoSectionComponent,
+    FlashcardEditAudioSectionComponent,
   ],
   declarations: [PasswordEntryModalComponent],
   exports: [
@@ -23,6 +25,7 @@ import { FlashcardEditPhotoSectionComponent } from './flashcard-edit-photo-secti
     ConfirmModalComponent,
     PasswordEntryModalComponent,
     FlashcardEditPhotoSectionComponent,
+    FlashcardEditAudioSectionComponent,
   ],
 })
 export class SharedModule {}

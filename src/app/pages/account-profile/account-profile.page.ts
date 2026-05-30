@@ -196,14 +196,45 @@ export class AccountProfilePage implements OnInit, ViewWillEnter {
   async deleteAccount(): Promise<void> {
     if (this.deleteAccountBusy || !this.showDeleteAccount) return;
 
+    const user = this.firebaseService.getCurrentUser();
+    if (!user?.email) {
+      await this.confirmService.notify(
+        'Account deletion is only available for email and password sign-in.',
+        'Not available'
+      );
+      return;
+    }
+
+    const pwdModal = await this.modalCtrl.create({
+      component: PasswordEntryModalComponent,
+      cssClass: 'app-confirm-modal',
+      componentProps: {
+        title: 'Confirm deletion',
+        message: 'Enter your current password to permanently delete your account and data.',
+        primaryButtonText: 'Continue',
+        fields: [
+          {
+            key: 'cur',
+            label: 'Current password',
+            placeholder: 'Current password',
+            autocomplete: 'current-password',
+          },
+        ],
+      },
+    });
+    await pwdModal.present();
+    const pwdRes = await pwdModal.onDidDismiss<{ confirmed?: boolean; values?: Record<string, string> }>();
+    const currentPassword = String(pwdRes?.data?.values?.['cur'] ?? '').trim();
+    if (!pwdRes?.data?.confirmed || !currentPassword) return;
+
     const ok = await this.confirmService.confirmAreYouSure({
-      message: 'Do you want to delete your account? This permanently removes your profile and cannot be undone.',
+      message: 'Do you want to delete your account? This permanently removes your profile, patients, and media. This cannot be undone.',
       confirmText: 'Delete account',
       cancelText: 'Cancel',
       tone: 'danger',
       confirmBusyText: 'Deleting…',
       run: async () => {
-        await this.firebaseService.deleteSignedInUserAccount();
+        await this.firebaseService.deleteSignedInUserAccount(currentPassword);
       },
     });
 

@@ -1219,6 +1219,11 @@ export class VideoMemoriesPage implements OnInit, AfterViewInit, OnDestroy {
       this.pendingUploadFile = null;
       this.uploadTitleValue = '';
       this.cdr.detectChanges();
+      if (this.videos.length > 0) {
+        this.zone.run(() => {
+          this.openReelsAt(0);
+        });
+      }
       await this.notifyUser('Video uploaded successfully.', 'Saved');
     } catch (error) {
       console.error('Failed to save video:', error);

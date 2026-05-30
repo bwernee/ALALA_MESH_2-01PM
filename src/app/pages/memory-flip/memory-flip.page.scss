@@ -298,7 +298,7 @@
   font-size: clamp(11px, 2.7vw, 13px);
 }
 
-/* 2×4 — tighter card footprint, larger emoji faces */
+/* 2×4 — tighter card footprint, large picture faces */
 .mf-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -398,12 +398,23 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
-/* Face-up emoji — larger for easier recognition */
-.mf-face--emoji {
+/* Face-up picture — full image visible (same pattern as Memory Recall) */
+.mf-face--image {
   transform: rotateY(180deg);
   background: #fff;
-  font-size: clamp(1.85rem, min(15vw, 12vh), 3.35rem);
-  line-height: 1;
+  overflow: hidden;
+  padding: clamp(4px, 1.2vw, 8px);
+}
+
+.mf-face__img {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  object-position: center;
+  display: block;
+  pointer-events: none;
   user-select: none;
 }
 

@@ -37,11 +37,17 @@
               *ngFor="let c of cards; trackBy: trackByCardId"
               (click)="onCardTap(c)"
               [class.mf-card--matched]="c.matched"
-              [attr.aria-label]="c.matched || c.faceUp ? 'Card: ' + c.emoji : 'Hidden card'">
+              [attr.aria-label]="c.matched || c.faceUp ? 'Card: ' + c.imageLabel : 'Hidden card'">
               <div class="mf-card-sq">
                 <div class="mf-flip" [class.mf-flip--flipped]="c.faceUp || c.matched">
                   <div class="mf-face mf-face--concealed" aria-hidden="true"></div>
-                  <div class="mf-face mf-face--emoji" aria-hidden="true">{{ c.emoji }}</div>
+                  <div class="mf-face mf-face--image" aria-hidden="true">
+                    <img
+                      class="mf-face__img"
+                      [src]="c.imageSrc"
+                      [alt]="c.imageLabel"
+                      decoding="async" />
+                  </div>
                 </div>
               </div>
             </button>

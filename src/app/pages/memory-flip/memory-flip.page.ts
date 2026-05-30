@@ -4,9 +4,9 @@ import { AlertController, ModalController, ViewWillEnter, ViewWillLeave } from '
 
 import {
   MEMORY_FLIP_CARD_COUNT,
-  MEMORY_FLIP_EMOJI_POOL,
+  MEMORY_FLIP_IMAGE_POOL,
   MEMORY_FLIP_PAIR_COUNT,
-} from './memory-flip.constants';
+} from '../../constants/memory-flip-image-pool';
 import { ConfirmService } from '../../services/confirm.service';
 import { FirebaseService } from '../../services/firebase.service';
 import { ProgressPage } from '../progress/progress.page';
@@ -15,7 +15,8 @@ type Phase = 'menu' | 'play' | 'complete';
 
 interface MemoryFlipCard {
   id: number;
-  emoji: string;
+  imageSrc: string;
+  imageLabel: string;
   faceUp: boolean;
   matched: boolean;
 }
@@ -27,7 +28,7 @@ interface MemoryFlipCard {
   standalone: false,
 })
 export class MemoryFlipPage implements OnDestroy, ViewWillEnter, ViewWillLeave {
-  readonly emojiPool: readonly string[] = MEMORY_FLIP_EMOJI_POOL;
+  private readonly imagePool = MEMORY_FLIP_IMAGE_POOL;
   readonly pairCount = MEMORY_FLIP_PAIR_COUNT;
   readonly cardCount = MEMORY_FLIP_CARD_COUNT;
 
@@ -154,7 +155,7 @@ export class MemoryFlipPage implements OnDestroy, ViewWillEnter, ViewWillLeave {
   }
 
   /**
-   * Picks 4 random emojis, duplicates to pairs, shuffles to 8 cards.
+   * Picks 4 random images, duplicates to pairs, shuffles to 8 cards.
    * Regenerates until exactly 8 cards (defensive).
    */
   private buildDeckWithFallback(): MemoryFlipCard[] {
@@ -166,32 +167,42 @@ export class MemoryFlipPage implements OnDestroy, ViewWillEnter, ViewWillLeave {
   }
 
   private buildDeckOnce(): MemoryFlipCard[] {
-    if (this.emojiPool.length < this.pairCount) return [];
+    if (this.imagePool.length < this.pairCount) return [];
 
-    const picked = this.shuffle([...this.emojiPool]).slice(0, this.pairCount);
+    const picked = this.shuffle([...this.imagePool]).slice(0, this.pairCount);
     if (picked.length < this.pairCount) return [];
 
-    const pairSymbols = [...picked, ...picked];
-    const shuffled = this.shuffle(pairSymbols);
+    const pairItems = [...picked, ...picked];
+    const shuffled = this.shuffle(pairItems);
 
-    return shuffled.map((emoji, index) => ({
-      id: index,
-      emoji,
-      faceUp: false,
-      matched: false,
-    }));
+    return shuffled.map((item, index) => this.toCard(index, item));
   }
 
   /** Last-resort ordered deck so the UI never stays empty. */
   private buildDeckDeterministicFallback(): MemoryFlipCard[] {
-    const base = this.emojiPool.slice(0, this.pairCount);
-    const pairSymbols = [...base, ...base];
-    return pairSymbols.map((emoji, index) => ({
-      id: index,
-      emoji,
+    const base = this.imagePool.slice(0, this.pairCount);
+    const pairItems = [...base, ...base];
+    return pairItems.map((item, index) => this.toCard(index, item));
+  }
+
+  private toCard(id: number, imageSrc: string): MemoryFlipCard {
+    return {
+      id,
+      imageSrc,
+      imageLabel: this.labelForSrc(imageSrc),
       faceUp: false,
       matched: false,
-    }));
+    };
+  }
+
+  /** Same filename → label pattern as Memory Recall quick mode. */
+  private labelForSrc(src: string): string {
+    const parts = (src || '').split('/');
+    const last = parts[parts.length - 1] || '';
+    const base = last.replace(/\.[a-z0-9]+$/i, '');
+    const words = base.replace(/[-_]+/g, ' ').trim();
+    if (!words) return 'Picture';
+    return words.charAt(0).toUpperCase() + words.slice(1);
   }
 
   private shuffle<T>(arr: T[]): T[] {
@@ -226,7 +237,7 @@ export class MemoryFlipPage implements OnDestroy, ViewWillEnter, ViewWillLeave {
 
     if (!first || first.id === card.id) return;
 
-    if (first.emoji === card.emoji) {
+    if (first.imageSrc === card.imageSrc) {
       first.matched = true;
       card.matched = true;
       if (this.allMatched) {

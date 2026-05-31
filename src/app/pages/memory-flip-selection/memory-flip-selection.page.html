@@ -1,0 +1,75 @@
+<ion-content
+  class="mfs-content lavender-content"
+  fullscreen
+  [scrollY]="false"
+  [forceOverscroll]="false">
+  <div class="container">
+    <app-global-header>
+      <div gh-left>
+        <ion-buttons>
+          <ion-button class="back-btn" fill="clear" (click)="goBack()" aria-label="Back">
+            <ion-icon name="arrow-back-outline" slot="icon-only"></ion-icon>
+          </ion-button>
+        </ion-buttons>
+      </div>
+      <div gh-center>
+        <div class="app-header__body">
+          <h1 class="app-header__title">Memory Flip</h1>
+          <p class="app-header__subtitle">Choose how you would like to play</p>
+        </div>
+      </div>
+    </app-global-header>
+
+    <div class="mfs-main">
+      <section class="choice-stack" aria-label="Memory flip options">
+        <button
+          type="button"
+          class="choice-card"
+          (click)="openQuick()"
+          aria-label="Classic. Gentle practice with friendly pictures. Start.">
+          <div class="choice-card__banner">
+            <img
+              src="assets/memory-recall-quick-banner.png"
+              alt=""
+              class="choice-card__banner-img"
+              width="800"
+              height="432"
+              decoding="async" />
+          </div>
+          <div class="choice-card__body">
+            <h2 class="choice-card__title">Classic</h2>
+            <p class="choice-card__desc">Gentle practice with friendly pictures already in the app.</p>
+            <span class="choice-card__cta">
+              Start
+              <ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon>
+            </span>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          class="choice-card"
+          (click)="openPersonal()"
+          aria-label="My Photos. Use your own family photos. Continue.">
+          <div class="choice-card__banner">
+            <img
+              src="assets/memory-recall-personal-banner.png"
+              alt=""
+              class="choice-card__banner-img"
+              width="800"
+              height="432"
+              decoding="async" />
+          </div>
+          <div class="choice-card__body">
+            <h2 class="choice-card__title">My Photos</h2>
+            <p class="choice-card__desc">Use your own family photos for a warm, familiar game.</p>
+            <span class="choice-card__cta">
+              Continue
+              <ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon>
+            </span>
+          </div>
+        </button>
+      </section>
+    </div>
+  </div>
+</ion-content>

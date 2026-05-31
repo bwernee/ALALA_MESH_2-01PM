@@ -1,5 +1,5 @@
 import { Component, OnDestroy } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AlertController, ModalController, ViewWillEnter, ViewWillLeave } from '@ionic/angular';
 
 import {
@@ -10,7 +10,8 @@ import {
 import { ConfirmService } from '../../services/confirm.service';
 import { FirebaseService } from '../../services/firebase.service';
 import { ProgressPage } from '../progress/progress.page';
-
+import { MemoryRecallPersonalSessionService } from '../../services/memory-recall-personal-session.service';
+import { memoryRecallLabelForSrc } from '../../utils/memory-recall-picture-labels.util';
 type Phase = 'menu' | 'play' | 'complete';
 
 interface MemoryFlipCard {
@@ -29,6 +30,13 @@ interface MemoryFlipCard {
 })
 export class MemoryFlipPage implements OnDestroy, ViewWillEnter, ViewWillLeave {
   private readonly imagePool = MEMORY_FLIP_IMAGE_POOL;
+  private mode: 'quick' | 'personal' = 'quick';
+  private personalSourcePool: string[] | null = null;
+  private personalLabelsBySrc = new Map<string, string>();
+
+  get isPersonalMode(): boolean {
+    return this.mode === 'personal';
+  }
   readonly pairCount = MEMORY_FLIP_PAIR_COUNT;
   readonly cardCount = MEMORY_FLIP_CARD_COUNT;
 
@@ -51,18 +59,36 @@ export class MemoryFlipPage implements OnDestroy, ViewWillEnter, ViewWillLeave {
 
   constructor(
     private router: Router,
+    private route: ActivatedRoute,
     private alertCtrl: AlertController,
     private confirmService: ConfirmService,
     private modalCtrl: ModalController,
     private firebaseService: FirebaseService,
+    private memoryRecallPersonalSession: MemoryRecallPersonalSessionService,
   ) {}
-
   ngOnDestroy(): void {
     this.clearFlipTimer();
     this.clearCompleteTimer();
   }
-
   ionViewWillEnter(): void {
+    const modeParam = this.route.snapshot.queryParamMap.get('mode');
+    this.mode = modeParam === 'personal' ? 'personal' : 'quick';
+
+    if (this.isPersonalMode) {
+      const srcs = this.memoryRecallPersonalSession.getPersonalGameSources();
+      if (!srcs || srcs.length < this.pairCount) {
+        void this.router.navigate(['/memory-recall-personal'], {
+          queryParams: { game: 'memory-flip' },
+        });
+        return;
+      }
+      this.personalSourcePool = [...srcs];
+      this.personalLabelsBySrc = this.memoryRecallPersonalSession.getPersonalLabelsBySrc();
+    } else {
+      this.personalSourcePool = null;
+      this.personalLabelsBySrc = new Map();
+    }
+
     this.viewLifecycleActive = true;
     this.resetToMenu();
     this.enqueueIntroFromRouteEntry();
@@ -118,14 +144,24 @@ export class MemoryFlipPage implements OnDestroy, ViewWillEnter, ViewWillLeave {
     try {
       const ok = await this.confirmService.confirm({
         title: 'Ready to play?',
-        message: [
-          'Read this first:',
-          '',
-          `• You will see ${this.cardCount} cards with hidden pictures.`,
-          '• Tap two cards to try to find matching pairs.',
-          '• When two cards match, they stay open.',
-          '• No timer — take your time.',
-        ].join('\n'),
+        message: (this.isPersonalMode
+          ? [
+              'Read this first:',
+              '',
+              `• You will see ${this.cardCount} cards with your family photos.`,
+              '• Tap two cards to try to find matching pairs.',
+              '• When two cards match, they stay open.',
+              '• No timer — take your time.',
+            ]
+          : [
+              'Read this first:',
+              '',
+              `• You will see ${this.cardCount} cards with hidden pictures.`,
+              '• Tap two cards to try to find matching pairs.',
+              '• When two cards match, they stay open.',
+              '• No timer — take your time.',
+            ]
+        ).join('\n'),
         confirmText: 'Start',
         cancelText: 'Back',
         showDismiss: true,
@@ -165,11 +201,18 @@ export class MemoryFlipPage implements OnDestroy, ViewWillEnter, ViewWillLeave {
     }
     return this.buildDeckDeterministicFallback();
   }
+  private getActiveImagePool(): string[] {
+    if (this.isPersonalMode && (this.personalSourcePool?.length || 0) >= this.pairCount) {
+      return this.personalSourcePool as string[];
+    }
+    return [...this.imagePool];
+  }
 
   private buildDeckOnce(): MemoryFlipCard[] {
-    if (this.imagePool.length < this.pairCount) return [];
+    const pool = this.getActiveImagePool();
+    if (pool.length < this.pairCount) return [];
 
-    const picked = this.shuffle([...this.imagePool]).slice(0, this.pairCount);
+    const picked = this.shuffle([...pool]).slice(0, this.pairCount);
     if (picked.length < this.pairCount) return [];
 
     const pairItems = [...picked, ...picked];
@@ -180,7 +223,7 @@ export class MemoryFlipPage implements OnDestroy, ViewWillEnter, ViewWillLeave {
 
   /** Last-resort ordered deck so the UI never stays empty. */
   private buildDeckDeterministicFallback(): MemoryFlipCard[] {
-    const base = this.imagePool.slice(0, this.pairCount);
+    const base = this.getActiveImagePool().slice(0, this.pairCount);
     const pairItems = [...base, ...base];
     return pairItems.map((item, index) => this.toCard(index, item));
   }
@@ -197,6 +240,9 @@ export class MemoryFlipPage implements OnDestroy, ViewWillEnter, ViewWillLeave {
 
   /** Same filename → label pattern as Memory Recall quick mode. */
   private labelForSrc(src: string): string {
+    if (this.isPersonalMode) {
+      return memoryRecallLabelForSrc(src, this.personalLabelsBySrc);
+    }
     const parts = (src || '').split('/');
     const last = parts[parts.length - 1] || '';
     const base = last.replace(/\.[a-z0-9]+$/i, '');
@@ -269,9 +315,12 @@ export class MemoryFlipPage implements OnDestroy, ViewWillEnter, ViewWillLeave {
   }
 
   async backToBrainGames(): Promise<void> {
+    if (this.isPersonalMode) {
+      this.memoryRecallPersonalSession.clear();
+    }
     await this.dismissTopConfirmModalIfAny();
     this.resetToMenu();
-    void this.router.navigate(['/brain-games']);
+    void this.router.navigate(['/memory-flip']);
   }
 
   /** Alias — delegates to `backToBrainGames`. */
@@ -313,6 +362,8 @@ export class MemoryFlipPage implements OnDestroy, ViewWillEnter, ViewWillLeave {
 
     const sessionData = {
       category: 'memory-flip',
+      /** Split Classic vs My Photos on Statistics / Category Performance (same pattern as memoryRecallMode). */
+      memoryFlipMode: this.isPersonalMode ? 'my-photos' : 'classic',
       matchedPairs,
       wrongAttempts,
       completionPercentage: 100,

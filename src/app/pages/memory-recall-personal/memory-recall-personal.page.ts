@@ -47,6 +47,9 @@ export class MemoryRecallPersonalPage implements ViewWillEnter, ViewWillLeave {
   viewerEditLabel = '';
   viewerSaving = false;
 
+  /** 'memory-recall' or 'memory-flip' — which game starts after Start */
+  targetGame: 'memory-recall' | 'memory-flip' = 'memory-recall';
+
   constructor(
     private router: Router,
     private route: ActivatedRoute,
@@ -57,6 +60,9 @@ export class MemoryRecallPersonalPage implements ViewWillEnter, ViewWillLeave {
   ) {}
 
   async ionViewWillEnter(): Promise<void> {
+    const game = this.route.snapshot.queryParamMap.get('game');
+    this.targetGame = game === 'memory-flip' ? 'memory-flip' : 'memory-recall';
+
     if (this.isPatientMode) {
       this.patientLaunchBusy = true;
     }
@@ -66,7 +72,10 @@ export class MemoryRecallPersonalPage implements ViewWillEnter, ViewWillLeave {
     if (savedId) {
       this.gamePickIds.add(savedId);
       this.gamePickIds = new Set(this.gamePickIds);
-      void this.router.navigate(['/memory-recall-personal'], { replaceUrl: true });
+      void this.router.navigate(['/memory-recall-personal'], {
+        replaceUrl: true,
+        queryParams: this.targetGame === 'memory-flip' ? { game: 'memory-flip' } : {},
+      });
     }
 
     if (this.isPatientMode && !this.patientPersonalFlowBusy) {
@@ -129,7 +138,8 @@ export class MemoryRecallPersonalPage implements ViewWillEnter, ViewWillLeave {
   }
 
   goBack(): void {
-    void this.router.navigate(['/memory-recall']);
+    const backRoute = this.targetGame === 'memory-flip' ? '/memory-flip' : '/memory-recall';
+    void this.router.navigate([backRoute]);
   }
 
   async openAddPhotoMenu(_ev?: Event): Promise<void> {
@@ -507,6 +517,12 @@ export class MemoryRecallPersonalPage implements ViewWillEnter, ViewWillLeave {
     this.sessionService.setPersonalGameSources(
       selected.map((p) => ({ src: p.src, label: (p.label || '').trim() || 'Photo' }))
     );
+
+    if (this.targetGame === 'memory-flip') {
+      void this.router.navigate(['/memory-flip-play'], { queryParams: { mode: 'personal' } });
+      return;
+    }
+
     if (this.isPatientMode) {
       this.navigatingToChallenge = true;
     }

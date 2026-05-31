@@ -28,67 +28,62 @@
           <h3>{{ category.name }}</h3>
         </div>
 
-        <div class="category-stats category-stats--flip" *ngIf="category.name === 'Memory Flip'">
-          <div class="stat-row stat-row--record">
-            <span>Pairs matched:</span>
-            <span class="stat-value">{{ category.matchedPairsTotal ?? 0 }} / {{ (category.flipRoundsPlayed ?? 0) * 4 }}</span>
-          </div>
-          <p class="record-hint">4 pairs per round</p>
+        <div class="category-stats category-stats--flip" *ngIf="isMemoryFlipCategory(category)">
           <div class="stat-row">
-            <span>Total moves:</span>
-            <span class="stat-value">{{ category.totalMovesTotal ?? 0 }}</span>
+            <span>Rounds played:</span>
+            <span class="stat-value">{{ category.sessionsPlayed ?? category.flipRoundsPlayed ?? 0 }}</span>
           </div>
           <div class="stat-row">
-            <span>Total time:</span>
-            <span class="stat-value">{{ formatSeconds(category.totalFlipTimeSeconds ?? 0, 1) }}</span>
+            <span>Match rate:</span>
+            <span class="stat-value">{{ category.accuracy ?? 0 }}%</span>
           </div>
           <div class="stat-row">
-            <span>Wrong attempts:</span>
-            <span class="stat-value">{{ category.wrongAttemptsTotal ?? 0 }}</span>
+            <span>Avg time per pair:</span>
+            <span class="stat-value">{{ formatSeconds(category.avgTime ?? 0, 1) }}</span>
           </div>
         </div>
 
         <div class="category-stats category-stats--recall" *ngIf="isMemoryRecallCategory(category)">
-          <div class="stat-row stat-row--record">
-            <span>Correct:</span>
-            <span class="stat-value"
-              >{{ category.correctResponses ?? 0 }} / {{ category.totalItems ?? 0 }}</span
-            >
+          <div class="stat-row">
+            <span>Delayed recall:</span>
+            <span class="stat-value">{{ category.delayedRecallPercent ?? 0 }}%</span>
           </div>
           <div class="stat-row">
-            <span>False Selections:</span>
-            <span class="stat-value">{{ category.falseSelections ?? 0 }}</span>
+            <span>Sessions played:</span>
+            <span class="stat-value">{{ category.sessionsPlayed ?? 0 }}</span>
           </div>
           <div class="stat-row">
-            <span>Avg Recall Time (per round):</span>
-            <span class="stat-value">{{ formatSeconds(category.recallPhaseTime ?? 0, 1) }}</span>
+            <span>Avg time per item:</span>
+            <span class="stat-value">{{ formatSeconds(category.avgTime ?? 0, 1) }}</span>
           </div>
         </div>
 
-        <div class="category-stats" *ngIf="category.name !== 'Memory Flip' && !isRecordStatCategory(category)">
+        <div class="category-stats category-stats--silhouettes" *ngIf="isSilhouettesCategory(category)">
+          <div class="stat-row">
+            <span>Accuracy:</span>
+            <span class="stat-value">{{ category.accuracy ?? 0 }}%</span>
+          </div>
+          <div class="stat-row">
+            <span>Sessions played:</span>
+            <span class="stat-value">{{ category.sessionsPlayed ?? 0 }}</span>
+          </div>
+          <div class="stat-row">
+            <span>Avg time:</span>
+            <span class="stat-value">{{ formatSeconds(category.avgTime) }}</span>
+          </div>
+        </div>
+
+        <div class="category-stats" *ngIf="isFlashcardCategory(category)">
+          <div class="stat-row">
+            <span>Sessions played:</span>
+            <span class="stat-value">{{ category.sessionsPlayed ?? 0 }}</span>
+          </div>
           <div class="stat-row">
             <span>Accuracy:</span>
             <span class="stat-value">{{ category.accuracy }}%</span>
           </div>
           <div class="stat-row">
-            <span>Cards Played:</span>
-            <span class="stat-value">{{ category.cardsPlayed }}</span>
-          </div>
-          <div class="stat-row">
-            <span>Avg Time:</span>
-            <span class="stat-value">{{ formatSeconds(category.avgTime) }}</span>
-          </div>
-        </div>
-        <div class="category-stats category-stats--record" *ngIf="category.name !== 'Memory Flip' && isRecordStatCategory(category) && !isMemoryRecallCategory(category)">
-          <div class="stat-row stat-row--record">
-            <span>Record:</span>
-            <span class="stat-value"
-              >{{ category.correctResponses ?? 0 }} / {{ category.totalItems ?? 0 }}</span
-            >
-          </div>
-          <p class="record-hint">Correct answers / items studied</p>
-          <div class="stat-row">
-            <span>Avg Time:</span>
+            <span>Avg time per card:</span>
             <span class="stat-value">{{ formatSeconds(category.avgTime) }}</span>
           </div>
         </div>

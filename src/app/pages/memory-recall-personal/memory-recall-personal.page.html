@@ -10,11 +10,11 @@
       </div>
       <div gh-center>
         <div class="app-header__body">
-          <h1 class="app-header__title">Personal Recall</h1>
-          <p class="app-header__subtitle">Your photos, gentle play</p>
+          <h1 class="app-header__title">{{ targetGame === 'memory-flip' ? 'My Photos' : 'Personal Recall' }}</h1>
+          <p class="app-header__subtitle">{{ targetGame === 'memory-flip' ? 'Choose photos for Memory Flip' : 'Your photos, gentle play' }}</p>
         </div>
       </div>
-      <div gh-right *ngIf="!isPatientMode">
+      <div gh-right *ngIf="!isPatientMode && targetGame !== 'memory-flip'">
         <ion-button
           class="mrp-header-add-btn add-btn"
           fill="clear"
@@ -36,7 +36,7 @@
     <ng-container *ngIf="!(isPatientMode && patientLaunchBusy)">
       <section class="panel panel--start-top" *ngIf="pictures.length && !isPatientMode">
         <ion-button class="big-btn mrp-btn-start" expand="block" [disabled]="!canStartGame" (click)="startGame()">
-          Start game
+          {{ targetGame === 'memory-flip' ? 'Start My Photos' : 'Start game' }}
         </ion-button>
         <p class="subhint subhint--center" *ngIf="!canStartGame">
           Add {{ minForGame }} family photos to unlock Start game.

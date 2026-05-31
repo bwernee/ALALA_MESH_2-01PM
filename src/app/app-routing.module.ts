@@ -125,7 +125,15 @@ const routes: Routes = [
   },
   {
     path: 'memory-flip',
-    loadChildren: () => import('./pages/memory-flip/memory-flip.module').then((m) => m.MemoryFlipPageModule),
+    loadChildren: () =>
+      import('./pages/memory-flip-selection/memory-flip-selection.module').then(
+        (m) => m.MemoryFlipSelectionPageModule
+      ),
+  },
+  {
+    path: 'memory-flip-play',
+    loadChildren: () =>
+      import('./pages/memory-flip/memory-flip.module').then((m) => m.MemoryFlipPageModule),
   },
   {
     path: 'category-performance',
@@ -150,7 +158,12 @@ const routes: Routes = [
   {
     path: 'patients-dashboard',
     loadChildren: () => import('./pages/patients-dashboard/patients-dashboard.module').then( m => m.PatientsDashboardPageModule)
+  },
+  {
+    path: 'memory-flip-selection',
+    loadChildren: () => import('./pages/memory-flip-selection/memory-flip-selection.module').then( m => m.MemoryFlipSelectionPageModule)
   }
+
 
 
 

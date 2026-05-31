@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { FirebaseService } from '../../services/firebase.service';
 import {
   filterSessionsForStatisticsTab,
+  normalizeMemoryFlipMode,
   normalizeSessionCategory,
   type StatisticsGameTab,
 } from '../../utils/game-category-stats';
@@ -285,7 +286,10 @@ export class StatisticsPage implements OnInit {
           { key: 'memory-recall-personal', label: 'Personal recall', color: '#7c3aed' },
         ];
       case 'memory-flip':
-        return [{ key: 'memory-flip', label: 'Memory Flip', color: '#7c3aed' }];
+        return [
+          { key: 'memory-flip-classic', label: 'Classic', color: '#0d9488' },
+          { key: 'memory-flip-my-photos', label: 'My photos', color: '#7c3aed' },
+        ];
       case 'silhouettes':
         return [{ key: 'guess-the-silhouettes', label: 'Guess the Silhouettes', color: '#e11d48' }];
       default:
@@ -403,6 +407,14 @@ export class StatisticsPage implements OnInit {
     if (catKey === 'memory-recall-personal') {
       if (c !== 'memory-recall-challenge' && c !== 'memory-recall') return false;
       return String(session?.memoryRecallMode ?? '').toLowerCase() === 'personal';
+    }
+    if (catKey === 'memory-flip-classic') {
+      if (c !== 'memory-flip') return false;
+      return normalizeMemoryFlipMode(session) === 'classic';
+    }
+    if (catKey === 'memory-flip-my-photos') {
+      if (c !== 'memory-flip') return false;
+      return normalizeMemoryFlipMode(session) === 'my-photos';
     }
     if (catKey === 'memory-flip') return c === 'memory-flip';
     if (catKey === 'guess-the-silhouettes') return c === 'guess-the-silhouettes' || c === 'guess-the-silhouette';

@@ -15,6 +15,7 @@ const PATIENT_MODE_ALLOWED: (string | RegExp)[] = [
   '/memory-recall-personal',
   '/memory-recall-challenge',
   '/memory-flip',
+  '/memory-flip-play',
   '/name-that-memory',
   '/category-match',
   '/guess-the-silhouettes',

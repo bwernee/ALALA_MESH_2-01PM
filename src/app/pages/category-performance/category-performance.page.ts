@@ -3,7 +3,6 @@ import { FirebaseService } from '../../services/firebase.service';
 import {
   buildGameCategoryStatsRows,
   emptyCategoryStatsRows,
-  isRecordStatCategory as isRecordStatCategoryUtil,
 } from '../../utils/game-category-stats';
 import { Location } from '@angular/common';
 
@@ -17,10 +16,25 @@ export class CategoryPerformancePage implements OnInit {
   isLoading = true;
   categoryStats: any[] = emptyCategoryStatsRows();
 
-  readonly isRecordStatCategory = isRecordStatCategoryUtil;
-
   isMemoryRecallCategory(category: { name: string }): boolean {
     return category.name === 'Quick recall' || category.name === 'Personal recall';
+  }
+
+  isMemoryFlipCategory(category: { name: string }): boolean {
+    return category.name === 'Classic' || category.name === 'My photos';
+  }
+
+  isSilhouettesCategory(category: { name: string }): boolean {
+    return category.name === 'Guess the Silhouettes';
+  }
+
+  isFlashcardCategory(category: { name: string }): boolean {
+    return (
+      category.name === 'People' ||
+      category.name === 'Places' ||
+      category.name === 'Objects' ||
+      category.name === 'Category Match'
+    );
   }
 
   constructor(

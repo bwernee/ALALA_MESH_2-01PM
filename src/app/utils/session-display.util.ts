@@ -1,4 +1,4 @@
-import { normalizeSessionCategory } from './game-category-stats';
+import { normalizeMemoryFlipMode, normalizeSessionCategory } from './game-category-stats';
 
 /** Readable title for Recent Sessions / lists (not raw `category` slug). */
 export function getGameSessionListLabel(session: any): string {
@@ -7,7 +7,10 @@ export function getGameSessionListLabel(session: any): string {
     const mode = String(session?.memoryRecallMode ?? 'quick').toLowerCase();
     return mode === 'personal' ? 'Memory recall · Personal recall' : 'Memory recall · Quick recall';
   }
-  if (c === 'memory-flip') return 'Memory flip';
+  if (c === 'memory-flip') {
+    const mode = normalizeMemoryFlipMode(session);
+    return mode === 'my-photos' ? 'Memory flip · My photos' : 'Memory flip · Classic';
+  }
   if (c === 'guess-the-silhouettes' || c === 'guess-the-silhouette') return 'Guess the silhouettes';
   if (c === 'people' || c === 'name-that-memory-people') return 'Name that memory — People';
   if (c === 'places' || c === 'name-that-memory-places') return 'Name that memory — Places';

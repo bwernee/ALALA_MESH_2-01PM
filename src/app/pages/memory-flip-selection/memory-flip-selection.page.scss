@@ -1,0 +1,193 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap');
+
+.mfs-content.lavender-content {
+  --ion-text-color: var(--app-text);
+  --ion-background-color: #f5f2fb;
+  --background: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    #faf8ff 32%,
+    #efe8f7 72%,
+    rgba(var(--app-primary-rgb), 0.12) 100%
+  );
+  background: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    #faf8ff 32%,
+    #efe8f7 72%,
+    rgba(var(--app-primary-rgb), 0.12) 100%
+  );
+  font-family: 'Poppins', sans-serif;
+  height: 100%;
+  position: relative;
+  -webkit-text-size-adjust: 100%;
+  --overflow: hidden !important;
+  display: flex;
+  flex-direction: column;
+}
+
+.container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  max-width: 520px;
+  margin-inline: auto;
+  padding: 6px 14px max(10px, env(safe-area-inset-bottom));
+  gap: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.mfs-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  min-height: 0;
+  padding-top: 0;
+  padding-bottom: clamp(4px, 1.2vh, 12px);
+  overflow: hidden;
+}
+
+.choice-stack {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 100%;
+  gap: clamp(10px, 2.5vw, 14px);
+}
+
+.choice-card {
+  appearance: none;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  max-width: 440px;
+  margin-inline: auto;
+  padding: 0;
+  overflow: hidden;
+  flex-shrink: 0;
+  border-radius: clamp(18px, 4.5vw, 24px);
+  background: #ffffff;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 10px 28px rgba(17, 24, 39, 0.08),
+    0 4px 12px rgba(17, 24, 39, 0.04),
+    0 0 0 1px rgba(17, 24, 39, 0.05);
+  transition:
+    transform 0.22s cubic-bezier(0.34, 1.15, 0.64, 1),
+    box-shadow 0.22s ease;
+  color: inherit;
+  font: inherit;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .choice-card:hover {
+    transform: translateY(-3px);
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.95) inset,
+      0 16px 40px rgba(17, 24, 39, 0.1),
+      0 8px 20px rgba(var(--app-primary-rgb), 0.1),
+      0 0 0 1px rgba(var(--app-primary-rgb), 0.1);
+  }
+}
+
+.choice-card:focus-visible {
+  outline: 3px solid rgba(var(--app-primary-rgb), 0.38);
+  outline-offset: 3px;
+}
+
+.choice-card:active {
+  transform: scale(0.988) translateY(0);
+  transition-duration: 0.1s;
+}
+
+.choice-card__banner {
+  position: relative;
+  width: 100%;
+  height: clamp(84px, 18vw, 108px);
+  max-height: 112px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #f3f0fa 0%, #ebe4f4 100%);
+  overflow: hidden;
+}
+
+.choice-card__banner-img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  object-position: center;
+  pointer-events: none;
+}
+
+.choice-card__body {
+  padding: clamp(12px, 3.2vw, 18px) clamp(14px, 3.5vw, 20px) clamp(14px, 3.5vw, 18px);
+}
+
+.choice-card__title {
+  margin: 0 0 6px;
+  font-size: clamp(1.05rem, 3.8vw, 1.28rem);
+  font-weight: 800;
+  color: var(--app-primary);
+  letter-spacing: -0.02em;
+  line-height: 1.22;
+}
+
+.choice-card__desc {
+  margin: 0 0 12px;
+  font-size: clamp(0.8rem, 2.9vw, 0.9rem);
+  font-weight: 500;
+  color: #4b5563;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.choice-card__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: clamp(0.9rem, 3.2vw, 0.98rem);
+  font-weight: 800;
+  color: var(--app-primary);
+  letter-spacing: 0.02em;
+}
+
+.choice-card__cta ion-icon {
+  font-size: 1.1em;
+  opacity: 0.9;
+  margin-top: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .choice-card {
+    transition: none;
+  }
+
+  .choice-card:hover,
+  .choice-card:active {
+    transform: none;
+  }
+}
+
+:host ::ng-deep ion-content.mfs-content::part(scroll) {
+  overflow: hidden !important;
+  overflow-y: hidden !important;
+  display: flex;
+  flex-direction: column;
+  height: 100% !important;
+  min-height: 0 !important;
+  -webkit-overflow-scrolling: auto !important;
+}

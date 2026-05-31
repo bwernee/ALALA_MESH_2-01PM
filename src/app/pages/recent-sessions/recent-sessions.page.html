@@ -142,7 +142,7 @@
           <ng-container *ngIf="isMemoryFlipSession(selectedSession); else sessionRecallOrAnswersBlock">
             <div class="section-header-text session-details-modal__subhead">
               <h2>Game stats</h2>
-              <p>Memory Flip round summary</p>
+              <p>{{ sessionListLabel(selectedSession) }} round summary</p>
             </div>
             <div class="session-flip-stats">
               <div class="session-flip-stats__row">
